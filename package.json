@@ -1,11 +1,15 @@
 {
   "name": "flamme-sport",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Le Duolingo du sport : des objectifs quotidiens, une flamme par jour validé.",
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node --test test/logic.test.js"
+    "test": "node --test test/logic.test.js",
+    "test:e2e": "node --test test/e2e.test.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
   },
   "license": "MIT"
 }

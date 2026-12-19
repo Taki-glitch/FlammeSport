@@ -4,44 +4,103 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#58cc02">
+  <meta name="description" content="FlammeSport : le Duolingo du sport. Des objectifs chaque jour, une flamme pour chaque journée validée.">
   <title>FlammeSport – ton défi sport quotidien</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
   <main class="app">
     <header class="top">
       <div class="streak" aria-live="polite">
-        <span class="streak-flame" id="streakFlame">🔥</span>
+        <span class="streak-flame" id="streakFlame" aria-hidden="true">🔥</span>
         <div>
           <div class="streak-num" id="streakNum">0</div>
           <div class="streak-label" id="streakLabel">jour de suite</div>
         </div>
       </div>
-      <button class="icon-btn" id="openSettings" aria-label="Réglages">⚙️</button>
+      <div class="top-right">
+        <span class="chip" id="shields" title="Boucliers de série"></span>
+        <button class="icon-btn" id="openSettings" aria-label="Réglages">⚙️</button>
+      </div>
     </header>
 
-    <section class="week" id="week" aria-label="7 derniers jours"></section>
+    <div class="banner" id="banner" role="alert" hidden></div>
 
-    <section class="stats" id="stats"></section>
+    <!-- Onglet : Aujourd'hui -->
+    <section id="tab-today" class="tab" aria-label="Aujourd'hui">
+      <div class="week" id="week" role="group" aria-label="7 derniers jours"></div>
+      <div class="stats" id="stats"></div>
+      <div id="suggestions"></div>
+      <div class="title-row">
+        <h2 class="section-title" id="dayTitle">Aujourd'hui</h2>
+        <button class="btn btn-link" id="backToday" hidden>↩ Aujourd'hui</button>
+      </div>
+      <div id="goals" class="goals"></div>
+      <button class="btn btn-secondary btn-block" id="finishAll" hidden>✅ Tout valider</button>
+      <p class="rest-msg" id="restMsg" hidden>😴 Jour de repos : aucun objectif quotidien prévu.</p>
+      <div id="weekly"></div>
+    </section>
 
-    <h2 class="section-title" id="todayTitle">Aujourd'hui</h2>
-    <section id="goals" class="goals"></section>
-    <p class="rest-msg" id="restMsg" hidden>😴 Jour de repos : aucun objectif prévu aujourd'hui.</p>
+    <!-- Onglet : Calendrier -->
+    <section id="tab-calendar" class="tab" aria-label="Calendrier" hidden>
+      <div class="cal-head">
+        <button class="icon-btn" id="calPrev" aria-label="Mois précédent">◀</button>
+        <h2 class="section-title" id="calTitle"></h2>
+        <button class="icon-btn" id="calNext" aria-label="Mois suivant">▶</button>
+      </div>
+      <div class="cal" id="cal"></div>
+      <p class="hint">Touche un jour pour voir ou corriger ses exercices. 🔥 validé · • en cours · ❄️ sauvé par un bouclier · zz repos</p>
+    </section>
+
+    <!-- Onglet : Stats -->
+    <section id="tab-stats" class="tab" aria-label="Statistiques" hidden>
+      <div class="stats" id="statsBig"></div>
+      <div id="charts"></div>
+    </section>
+
+    <!-- Onglet : Succès -->
+    <section id="tab-badges" class="tab" aria-label="Succès" hidden>
+      <div id="badges" class="badges"></div>
+    </section>
   </main>
 
-  <div class="toast" id="toast" role="status"></div>
+  <nav class="nav" aria-label="Navigation">
+    <button data-tab="today" class="on" aria-current="page"><span aria-hidden="true">🏠</span>Aujourd'hui</button>
+    <button data-tab="calendar"><span aria-hidden="true">📅</span>Calendrier</button>
+    <button data-tab="stats"><span aria-hidden="true">📈</span>Stats</button>
+    <button data-tab="badges"><span aria-hidden="true">🏅</span>Succès</button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <canvas id="confetti" aria-hidden="true"></canvas>
 
-  <dialog id="settings">
+  <dialog id="settings" aria-labelledby="settingsTitle">
     <form method="dialog" class="dlg-head">
-      <h2>Mes objectifs</h2>
+      <h2 id="settingsTitle">Réglages</h2>
       <button class="icon-btn" aria-label="Fermer">✕</button>
     </form>
+
+    <h3>Mes objectifs</h3>
     <div id="goalList"></div>
-    <button class="btn btn-secondary" id="addGoal">+ Ajouter un exercice</button>
+    <div class="row">
+      <button class="btn btn-secondary" id="addGoal">+ Exercice quotidien</button>
+      <button class="btn btn-secondary" id="addWeekly">+ Objectif hebdo</button>
+    </div>
+
+    <h3>Rappel</h3>
+    <label class="check"><input type="checkbox" id="remindOn"> Me rappeler si ma journée n'est pas validée</label>
+    <label class="field-inline">À partir de <input type="time" id="remindTime" value="19:00"></label>
+    <p class="hint" id="remindHint">Le rappel s'affiche quand l'appli est ouverte ou en arrière-plan. Un rappel appli fermée demanderait un petit serveur (idée pour plus tard).</p>
+
+    <h3>Installer l'appli</h3>
+    <button class="btn btn-secondary" id="installBtn" hidden>📲 Installer FlammeSport</button>
+    <p class="hint" id="installHint">Sur iPhone : Partager → « Sur l'écran d'accueil ». Sur Android / ordinateur : menu du navigateur → « Installer l'application ».</p>
 
     <h3>Mes données</h3>
-    <p class="hint">Tout est enregistré sur cet appareil, dans ton navigateur.</p>
+    <p class="hint">Tout est enregistré sur cet appareil, dans ton navigateur. Exporte de temps en temps une sauvegarde.</p>
     <div class="row">
       <button class="btn btn-secondary" id="exportBtn">Exporter</button>
       <label class="btn btn-secondary" for="importFile">Importer</label>
