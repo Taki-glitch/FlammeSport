@@ -18,6 +18,28 @@
   const FREEZE_EVERY = 7; // 1 bouclier gagné tous les 7 jours de suite
   const STATE_VERSION = 2;
 
+  /* ---------- Traduction ----------
+   * Les textes sources sont en français ; l'appli branche son traducteur avec setTranslator().
+   * Sans traducteur, on se contente de remplacer les {variables}. */
+  function interpolate(str, params) {
+    return params ? String(str).replace(/\{(\w+)\}/g, (m, k) => (k in params ? params[k] : m)) : String(str);
+  }
+  let T = interpolate;
+  let LOCALE = "fr-FR";
+  function setTranslator(fn) { T = typeof fn === "function" ? fn : interpolate; }
+  function setLocale(loc) { LOCALE = loc || "fr-FR"; }
+  const num = (n) => n.toLocaleString(LOCALE);
+
+  /** Premier « caractère » visible (un émoji peut compter plusieurs unités JS). */
+  function firstGrapheme(str, dflt) {
+    const s = String(str || "").trim();
+    if (!s) return dflt;
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      for (const seg of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)) return seg.segment;
+    }
+    return Array.from(s)[0];
+  }
+
   /* ---------- Dates ---------- */
   function pad(n) { return String(n).padStart(2, "0"); }
   function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -30,6 +52,7 @@
     d.setDate(d.getDate() + n);
     return dateKey(d);
   }
+  function daysBetween(a, b) { return Math.round((parseKey(b) - parseKey(a)) / 86400000); }
   function weekday(key) { return (parseKey(key).getDay() + 6) % 7; }
   function weekStart(key) { return addDays(key, -weekday(key)); }
 
@@ -56,31 +79,103 @@
     };
   }
 
-  function defaultGoals() {
-    return [
-      makeGoal({ id: "pompes", name: "Pompes", emoji: "💪", unit: "rép.", target: 30, step: 10 }),
-      makeGoal({ id: "tractions", name: "Tractions", emoji: "🧗", unit: "rép.", target: 10, step: 5, days: [0, 2, 4] }),
-      makeGoal({ id: "course", name: "Course", emoji: "🏃", unit: "km", target: 3, step: 1, days: [1, 3, 5] }),
-      makeGoal({ id: "planche", name: "Planche", emoji: "🧘", unit: "s", target: 60, step: 15 }),
-    ];
+  /** Modèles d'exercices (les 4 premiers sont les exercices proposés par défaut). */
+  const TEMPLATES = [
+    { id: "pompes", name: "Pompes", emoji: "💪", unit: "rép.", target: 30, step: 10, def: true },
+    { id: "tractions", name: "Tractions", emoji: "🧗", unit: "rép.", target: 10, step: 5, days: [0, 2, 4], def: true },
+    { id: "course", name: "Course", emoji: "🏃", unit: "km", target: 3, step: 1, days: [1, 3, 5], def: true },
+    { id: "planche", name: "Planche", emoji: "🧘", unit: "s", target: 60, step: 15, def: true },
+    { id: "squats", name: "Squats", emoji: "🦵", unit: "rép.", target: 30, step: 10 },
+    { id: "abdos", name: "Abdominaux", emoji: "🔥", unit: "rép.", target: 30, step: 10 },
+    { id: "burpees", name: "Burpees", emoji: "⚡", unit: "rép.", target: 15, step: 5 },
+    { id: "fentes", name: "Fentes", emoji: "🏋️", unit: "rép.", target: 20, step: 10 },
+    { id: "gainage", name: "Gainage latéral", emoji: "🧘", unit: "s", target: 45, step: 15 },
+    { id: "corde", name: "Corde à sauter", emoji: "🪢", unit: "sauts", target: 200, step: 50 },
+    { id: "marche", name: "Marche", emoji: "🚶", unit: "km", target: 5, step: 1 },
+    { id: "velo", name: "Vélo", emoji: "🚴", unit: "km", target: 10, step: 5 },
+    { id: "natation", name: "Natation", emoji: "🏊", unit: "m", target: 500, step: 100 },
+    { id: "etirements", name: "Étirements", emoji: "🤸", unit: "min", target: 10, step: 5 },
+    { id: "yoga", name: "Yoga", emoji: "🌿", unit: "min", target: 15, step: 5 },
+    { id: "pas", name: "Pas", emoji: "👟", unit: "pas", target: 8000, step: 1000 },
+  ];
+
+  /** Crée un objectif depuis un modèle (nom et unité traduits). keepId : garde l'identifiant du modèle. */
+  function goalFromTemplate(t, createdOn, opts) {
+    const o = Object.assign({}, t, { name: T(t.name), unit: T(t.unit) }, opts || {});
+    if (!(opts && opts.keepId)) delete o.id;
+    return makeGoal(o, createdOn);
   }
 
-  /** Configuration (cible, jours) en vigueur à une date. */
+  function defaultGoals() {
+    return TEMPLATES.filter((t) => t.def).map((t) => goalFromTemplate(t, EPOCH, { keepId: true }));
+  }
+
+  /** Arrondit une cible mise à l'échelle à un multiple « propre » (jamais sous 1 pas). */
+  function scaleTarget(target, step, factor) {
+    const q = Math.max(0.5, step / 2);
+    return Math.max(step, Math.round((target * factor) / q) * q);
+  }
+
+  /** Objectifs de l'accueil guidé : ids de modèles choisis + coefficient de niveau (0,5 / 1 / 1,5). */
+  function onboardingGoals(ids, factor, createdOn) {
+    return TEMPLATES.filter((t) => ids.includes(t.id))
+      .map((t) => goalFromTemplate(t, createdOn || EPOCH, { keepId: true, target: scaleTarget(t.target, t.step, factor || 1) }));
+  }
+
+  /** Configuration (cible, jours, séries × rép., cibles par jour) en vigueur à une date. */
   function cfg(goal, key) {
     let c = goal.history[0];
     for (const h of goal.history) { if (h.from <= key) c = h; else break; }
     return c;
   }
-  function targetOn(goal, key) { return cfg(goal, key).target; }
+  /** Cible du jour : séries × rép. > cible propre à ce jour de la semaine > cible générale. */
+  function targetOn(goal, key) {
+    const c = cfg(goal, key);
+    if (goal.mode === "weekly") return c.target;
+    if (c.sets) return c.sets * c.reps;
+    const d = c.byDay && c.byDay[weekday(key)];
+    return d || c.target;
+  }
+  /** Pas du bouton « + » : une série entière quand l'objectif est en séries × rép. */
+  function stepFor(goal, key) {
+    const c = cfg(goal, key);
+    return c.sets ? c.reps : goal.step;
+  }
 
-  /** Modifie la configuration à partir de `key` (sans toucher au passé). */
+  function cleanByDay(bd) {
+    const out = {};
+    if (bd && typeof bd === "object") {
+      for (const [k, v] of Object.entries(bd)) {
+        const d = Number(k), n = Number(v);
+        if (Number.isInteger(d) && d >= 0 && d <= 6 && n > 0) out[d] = n;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Modifie la configuration à partir de `key` (sans toucher au passé).
+   * patch : { target, days, sets, reps, byDay } — sets: 0 désactive les séries × rép.
+   */
   function setGoalConfig(goal, key, patch) {
     const cur = cfg(goal, key);
-    const next = {
-      from: key,
-      target: patch.target !== undefined ? patch.target : cur.target,
-      days: patch.days !== undefined ? patch.days.slice().sort() : cur.days,
-    };
+    const next = { from: key, target: cur.target, days: cur.days.slice() };
+    if (cur.sets) { next.sets = cur.sets; next.reps = cur.reps; }
+    if (cur.byDay && Object.keys(cur.byDay).length) next.byDay = Object.assign({}, cur.byDay);
+    if (patch.target !== undefined) next.target = patch.target;
+    if (patch.days !== undefined) next.days = patch.days.slice().sort();
+    if ("sets" in patch) {
+      if (patch.sets > 0) {
+        next.sets = Math.round(patch.sets);
+        next.reps = patch.reps > 0 ? patch.reps : (cur.reps || 10);
+        delete next.byDay;
+      } else { delete next.sets; delete next.reps; }
+    } else if ("reps" in patch && next.sets && patch.reps > 0) next.reps = patch.reps;
+    if ("byDay" in patch && !next.sets) {
+      const bd = cleanByDay(patch.byDay);
+      if (Object.keys(bd).length) next.byDay = bd; else delete next.byDay;
+    }
+    if (next.sets) next.target = next.sets * next.reps;
     const i = goal.history.findIndex((h) => h.from === key);
     if (i >= 0) goal.history[i] = next;
     else { goal.history.push(next); goal.history.sort((a, b) => (a.from < b.from ? -1 : 1)); }
@@ -146,22 +241,52 @@
     return out;
   }
 
+  /* ---------- Pauses (vacances, blessure) ---------- */
+  function pauseOn(state, key) {
+    return (state.pauses || []).find((p) => p.from <= key && (!p.to || key <= p.to));
+  }
+  /** Démarre une pause à partir de `from` (jusqu'à `to` inclus, ou jusqu'à la reprise si absent). */
+  function startPause(state, from, kind, to) {
+    if (!state.pauses) state.pauses = [];
+    const p = { from, kind: kind === "blessure" ? "blessure" : "vacances" };
+    if (to && to >= from) p.to = to;
+    state.pauses.push(p);
+    state.pauses.sort((a, b) => (a.from < b.from ? -1 : 1));
+    return p;
+  }
+  /** Reprend à partir de `key` : la pause se termine la veille (ou disparaît si elle commençait ce jour). */
+  function endPause(state, key) {
+    const p = pauseOn(state, key);
+    if (!p) return;
+    if (p.from >= key) state.pauses.splice(state.pauses.indexOf(p), 1);
+    else p.to = addDays(key, -1);
+  }
+  function removePause(state, pause) {
+    const i = (state.pauses || []).indexOf(pause);
+    if (i >= 0) state.pauses.splice(i, 1);
+  }
+
   /* ---------- Statut d'une journée ---------- */
   /**
    * "rest" aucun objectif prévu | "done" tout atteint | "partial" | "none"
+   * "pause" : jour en pause (vacances, blessure) non validé. Une journée validée reste "done".
    * (le statut "frozen" ❄️ est ajouté par dayStatusWith, à partir de la simulation)
    */
   function dayStatus(state, key) {
     const goals = goalsFor(state, key);
-    if (goals.length === 0) return "rest";
-    const done = goals.filter((g) => isGoalDone(state, key, g)).length;
-    if (done === goals.length) return "done";
-    return done > 0 ? "partial" : "none";
+    let s;
+    if (goals.length === 0) s = "rest";
+    else {
+      const done = goals.filter((g) => isGoalDone(state, key, g)).length;
+      s = done === goals.length ? "done" : done > 0 ? "partial" : "none";
+    }
+    if (s !== "done" && pauseOn(state, key)) return "pause";
+    return s;
   }
 
   /**
    * Parcourt l'historique jour par jour et calcule série, record, boucliers…
-   *  - jour de repos : neutre
+   *  - jour de repos ou de pause : neutre
    *  - jour validé : série +1 ; tous les 7 jours de suite, +1 bouclier (max 2)
    *  - jour manqué : un bouclier (s'il y en a et si une série est en cours) sauve la série
    *    sinon la série retombe à 0
@@ -178,7 +303,7 @@
         run++; res.total++;
         if (run > res.best) res.best = run;
         if (run % FREEZE_EVERY === 0) freezes = Math.min(MAX_FREEZES, freezes + 1);
-      } else if (s !== "rest" && key !== todayKey) {
+      } else if (s !== "rest" && s !== "pause" && key !== todayKey) {
         if (freezes > 0 && run > 0) { freezes--; res.frozen.add(key); }
         else run = 0;
       }
@@ -247,6 +372,9 @@
       if (g.mode !== "daily" || !isActive(g, todayKey)) continue;
       if (g.suggestAfter && todayKey < g.suggestAfter) continue;
       const c = cfg(g, todayKey);
+      if (c.sets || (c.byDay && Object.keys(c.byDay).length)) continue; // cibles composées : on ne propose pas
+      const pi = programInfo(g, todayKey);
+      if (pi && !pi.finished) continue; // un programme gère déjà la progression
       if (c.from !== EPOCH && c.from > addDays(todayKey, -7)) continue; // cible trop récente
       let n = 0, ok = true;
       for (let i = 1; i <= 7 && ok; i++) {
@@ -269,12 +397,72 @@
     g.suggestAfter = addDays(todayKey, 7);
   }
 
+  /* ---------- Programmes progressifs ---------- */
+  /** La cible monte chaque semaine de `from` à `to` (arrondie à `round`). */
+  const PROGRAMS = [
+    { id: "pompes-50", name: "Objectif 50 pompes", weeks: 8, from: 10, to: 50, round: 5, days: [0, 2, 4],
+      goal: { name: "Pompes", emoji: "💪", unit: "rép.", step: 5 } },
+    { id: "squats-100", name: "Objectif 100 squats", weeks: 6, from: 30, to: 100, round: 10, days: [1, 3, 5],
+      goal: { name: "Squats", emoji: "🦵", unit: "rép.", step: 10 } },
+    { id: "planche-2min", name: "Planche : tenir 2 minutes", weeks: 6, from: 30, to: 120, round: 10, days: [0, 2, 4, 5],
+      goal: { name: "Planche", emoji: "🧘", unit: "s", step: 15 } },
+    { id: "course-5k", name: "Courir 5 km", weeks: 8, from: 1, to: 5, round: 0.5, days: [1, 3, 5],
+      goal: { name: "Course", emoji: "🏃", unit: "km", step: 0.5 } },
+  ];
+
+  /** Cible de chaque semaine du programme (croissante, la dernière = objectif final). */
+  function programTargets(p) {
+    const out = [];
+    for (let i = 0; i < p.weeks; i++) {
+      const raw = p.from + ((p.to - p.from) * i) / (p.weeks - 1);
+      let t = Math.round(raw / p.round) * p.round;
+      t = Math.round(t * 100) / 100;
+      out.push(i > 0 ? Math.max(t, out[i - 1]) : t);
+    }
+    out[p.weeks - 1] = p.to;
+    return out;
+  }
+
+  /**
+   * Crée l'objectif d'un programme : tout le calendrier des cibles est écrit d'avance dans
+   * l'historique de configuration (une entrée par semaine), rien d'autre à planifier.
+   */
+  function startProgram(state, programId, todayKey) {
+    const p = PROGRAMS.find((x) => x.id === programId);
+    if (!p) throw new Error("Programme inconnu");
+    const targets = programTargets(p);
+    const g = makeGoal({ name: T(p.goal.name), emoji: p.goal.emoji, unit: T(p.goal.unit), step: p.goal.step, target: targets[0], days: p.days }, todayKey);
+    for (let i = 1; i < p.weeks; i++) g.history.push({ from: addDays(todayKey, 7 * i), target: targets[i], days: p.days.slice() });
+    g.program = { id: p.id, name: p.name, weeks: p.weeks, start: todayKey };
+    state.goals.push(g);
+    return g;
+  }
+
+  function programInfo(goal, todayKey) {
+    const p = goal.program;
+    if (!p) return null;
+    const week = Math.floor(daysBetween(p.start, todayKey) / 7) + 1;
+    return { id: p.id, name: p.name, weeks: p.weeks, week: Math.max(1, Math.min(week, p.weeks)), finished: week > p.weeks };
+  }
+
+  /** Quitte le programme : les semaines futures sont supprimées, la cible actuelle est conservée. */
+  function leaveProgram(goal, todayKey) {
+    goal.history = goal.history.filter((h) => h.from <= todayKey);
+    delete goal.program;
+  }
+
   /* ---------- Succès ---------- */
   const STREAK_BADGES = [
     [3, "🌱", "Étincelle"], [7, "🔥", "Semaine de feu"], [14, "⚡", "Deux semaines"],
     [30, "🏆", "Un mois entier"], [100, "👑", "Légende"],
   ];
-  const CUMUL_THRESHOLDS = { km: [10, 50, 100], s: [600, 3600, 18000] };
+  const MILESTONES = STREAK_BADGES.map((b) => b[0]);
+  /** Palier de série franchi entre deux valeurs de série (le plus haut), sinon null. */
+  function milestoneCrossed(before, after) {
+    const hit = STREAK_BADGES.filter(([n]) => before < n && after >= n).pop();
+    return hit ? { days: hit[0], emoji: hit[1], title: T(hit[2]) } : null;
+  }
+  const CUMUL_THRESHOLDS = { km: [10, 50, 100], s: [600, 3600, 18000], m: [1000, 5000, 20000], min: [60, 300, 1200], pas: [50000, 250000, 1000000] };
   const DEFAULT_CUMUL = [100, 500, 1000];
 
   function weeklyGoalWeeks(state, todayKey) {
@@ -290,9 +478,9 @@
   function badges(state, todayKey) {
     const sim = simulate(state, todayKey);
     const list = [];
-    list.push({ id: "first", emoji: "🎉", title: "Premier pas", desc: "Valider une première journée", current: Math.min(sim.total, 1), goal: 1 });
+    list.push({ id: "first", emoji: "🎉", title: T("Premier pas"), desc: T("Valider une première journée"), current: Math.min(sim.total, 1), goal: 1 });
     for (const [n, emoji, title] of STREAK_BADGES) {
-      list.push({ id: "streak-" + n, emoji, title, desc: n + " jours de suite", current: Math.min(sim.best, n), goal: n });
+      list.push({ id: "streak-" + n, emoji, title: T(title), desc: T("{n} jours de suite", { n }), current: Math.min(sim.best, n), goal: n });
     }
     for (const g of state.goals) {
       const total = totalValue(state, g.id);
@@ -300,13 +488,13 @@
       for (const n of thresholds) {
         list.push({
           id: "total-" + g.id + "-" + n, emoji: g.emoji,
-          title: n.toLocaleString("fr-FR") + " " + g.unit + " de " + g.name,
-          desc: "Cumulé depuis le début", current: Math.min(total, n), goal: n,
+          title: T("{n} {unit} de {name}", { n: num(n), unit: g.unit, name: g.name }),
+          desc: T("Cumulé depuis le début"), current: Math.min(total, n), goal: n,
         });
       }
     }
     if (state.goals.some((g) => g.mode === "weekly")) {
-      list.push({ id: "weekly", emoji: "📅", title: "Objectif de la semaine", desc: "Atteindre un objectif hebdomadaire", current: Math.min(weeklyGoalWeeks(state, todayKey), 1), goal: 1 });
+      list.push({ id: "weekly", emoji: "📅", title: T("Objectif de la semaine"), desc: T("Atteindre un objectif hebdomadaire"), current: Math.min(weeklyGoalWeeks(state, todayKey), 1), goal: 1 });
     }
     return list.map((b) => ({ ...b, unlocked: b.current >= b.goal }));
   }
@@ -332,14 +520,15 @@
     let planned = 0, done = 0;
     for (let i = 0; i < 7; i++) {
       const s = dayStatus(state, addDays(ws, i));
-      if (s !== "rest") planned++;
+      if (s !== "rest" && s !== "pause") planned++;
       if (s === "done") done++;
     }
     if (planned === 0) return null;
     const idx = Math.round((parseKey(ws) - parseKey("2024-01-01")) / (7 * 86400000));
     const kind = ((idx % 3) + 3) % 3;
     const target = kind === 0 ? Math.min(4, planned) : kind === 1 ? Math.min(5, planned) : planned;
-    const title = kind === 2 ? "Semaine parfaite : valide tous tes jours prévus" : "Valide " + target + " jour" + (target > 1 ? "s" : "") + " cette semaine";
+    const title = kind === 2 ? T("Semaine parfaite : valide tous tes jours prévus")
+      : T(target > 1 ? "Valide {n} jours cette semaine" : "Valide {n} jour cette semaine", { n: target });
     return { start: ws, title, target, current: done, planned, done: done >= target };
   }
 
@@ -373,7 +562,7 @@
     let planned = 0, done = 0;
     for (let i = 0; i < 7; i++) {
       const s = dayStatus(state, addDays(ws, i));
-      if (s !== "rest") planned++;
+      if (s !== "rest" && s !== "pause") planned++;
       if (s === "done") done++;
     }
     const end = addDays(ws, 6);
@@ -389,25 +578,9 @@
     return { current: weekSummary(state, last), previous: weekSummary(state, addDays(last, -7)) };
   }
 
-  /* ---------- Modèles d'exercices ---------- */
-  const TEMPLATES = [
-    { name: "Squats", emoji: "🦵", unit: "rép.", target: 30, step: 10 },
-    { name: "Abdominaux", emoji: "🔥", unit: "rép.", target: 30, step: 10 },
-    { name: "Burpees", emoji: "⚡", unit: "rép.", target: 15, step: 5 },
-    { name: "Fentes", emoji: "🏋️", unit: "rép.", target: 20, step: 10 },
-    { name: "Gainage latéral", emoji: "🧘", unit: "s", target: 45, step: 15 },
-    { name: "Corde à sauter", emoji: "🪢", unit: "sauts", target: 200, step: 50 },
-    { name: "Marche", emoji: "🚶", unit: "km", target: 5, step: 1 },
-    { name: "Vélo", emoji: "🚴", unit: "km", target: 10, step: 5 },
-    { name: "Natation", emoji: "🏊", unit: "m", target: 500, step: 100 },
-    { name: "Étirements", emoji: "🤸", unit: "min", target: 10, step: 5 },
-    { name: "Yoga", emoji: "🧘‍♀️", unit: "min", target: 15, step: 5 },
-    { name: "Pas", emoji: "👟", unit: "pas", target: 8000, step: 1000 },
-  ];
-
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, settings: { theme: "auto", reminder: { enabled: false, time: "19:00" } } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", reminder: { enabled: false, time: "19:00" } } };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -423,12 +596,21 @@
     const goals = raw.goals.map((g) => {
       const hist = Array.isArray(g.history) && g.history.length ? g.history : [{ from: EPOCH, target: g.target, days: g.days }];
       const history = hist
-        .map((h) => ({ from: cleanKey(h.from, EPOCH), target: Math.max(0.01, Number(h.target) || 1), days: cleanDays(h.days) }))
+        .map((h) => {
+          const e = { from: cleanKey(h.from, EPOCH), target: Math.max(0.01, Number(h.target) || 1), days: cleanDays(h.days) };
+          const sets = Math.round(Number(h.sets)), reps = Number(h.reps);
+          if (sets >= 1 && sets <= 99 && reps > 0) { e.sets = sets; e.reps = reps; e.target = sets * reps; }
+          else {
+            const bd = cleanByDay(h.byDay);
+            if (Object.keys(bd).length) e.byDay = bd;
+          }
+          return e;
+        })
         .sort((a, b) => (a.from < b.from ? -1 : 1));
       const out = {
         id: String(g.id),
         name: String(g.name || "Exercice").slice(0, 40),
-        emoji: String(g.emoji || "⭐").slice(0, 4),
+        emoji: firstGrapheme(g.emoji, "⭐"),
         unit: String(g.unit === undefined ? "" : g.unit).slice(0, 10),
         step: Math.max(0.01, Number(g.step) || 1),
         mode: g.mode === "weekly" ? "weekly" : "daily",
@@ -439,6 +621,10 @@
       const sugg = cleanKey(g.suggestAfter, null);
       if (arch) out.archivedOn = arch;
       if (sugg) out.suggestAfter = sugg;
+      const pr = g.program;
+      if (pr && typeof pr === "object" && cleanKey(pr.start, null) && Number(pr.weeks) >= 2) {
+        out.program = { id: String(pr.id || "").slice(0, 40), name: String(pr.name || "").slice(0, 60), weeks: Math.min(52, Math.round(Number(pr.weeks))), start: pr.start };
+      }
       return out;
     });
     const logs = {};
@@ -460,6 +646,18 @@
         if (Object.keys(o).length) notes[k] = o;
       }
     }
+    const pauses = [];
+    if (Array.isArray(raw.pauses)) {
+      for (const p of raw.pauses) {
+        const from = cleanKey(p && p.from, null);
+        if (!from) continue;
+        const e = { from, kind: p.kind === "blessure" ? "blessure" : "vacances" };
+        const to = cleanKey(p.to, null);
+        if (to && to >= from) e.to = to;
+        pauses.push(e);
+      }
+      pauses.sort((a, b) => (a.from < b.from ? -1 : 1));
+    }
     const rs = raw.settings || {};
     const r = rs.reminder || {};
     const settings = {
@@ -473,18 +671,22 @@
     if (last) settings.reminder.lastNotified = last;
     const lastExport = cleanKey(rs.lastExport, null);
     if (lastExport) settings.lastExport = lastExport;
-    return { version: STATE_VERSION, goals, logs, notes, settings };
+    return { version: STATE_VERSION, goals, logs, notes, pauses, settings };
   }
 
   return {
-    EPOCH, ALL_DAYS, MAX_FREEZES, FREEZE_EVERY, STATE_VERSION,
-    dateKey, parseKey, addDays, weekday, weekStart,
-    makeGoal, defaultGoals, cfg, targetOn, setGoalConfig, isActive, archiveGoal, activeGoals,
+    EPOCH, ALL_DAYS, MAX_FREEZES, FREEZE_EVERY, STATE_VERSION, MILESTONES, PROGRAMS, TEMPLATES,
+    setTranslator, setLocale, firstGrapheme,
+    dateKey, parseKey, addDays, daysBetween, weekday, weekStart,
+    makeGoal, goalFromTemplate, defaultGoals, scaleTarget, onboardingGoals,
+    cfg, targetOn, stepFor, setGoalConfig, isActive, archiveGoal, activeGoals,
+    pauseOn, startPause, endPause, removePause,
+    programTargets, startProgram, programInfo, leaveProgram, milestoneCrossed,
     goalsFor, weeklyGoals,
     getValue, setValue, addValue, isGoalDone, weekValue, isWeeklyDone, totalValue, weeklyTotals,
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
-    setNote, getNote, weekChallenge, xpInfo, weekSummary, recap, TEMPLATES,
+    setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     freshState, sanitizeState,
   };
 });

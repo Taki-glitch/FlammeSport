@@ -22,31 +22,33 @@ function serve() {
   return new Promise((r) => server.listen(0, () => r(server)));
 }
 
-async function open(t, { colorScheme } = {}) {
+/** Ouvre l'appli dans un vrai navigateur. Par défaut : français, lundi 14 décembre 2026 à 12 h, accueil guidé déjà vu. */
+async function open(t, o = {}) {
   const server = await serve();
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--no-sandbox"] });
   t.after(async () => { await browser.close(); server.close(); });
-  const context = await browser.newContext({ viewport: { width: 420, height: 860 }, colorScheme });
+  const context = await browser.newContext({
+    viewport: { width: 420, height: 860 }, colorScheme: o.colorScheme, locale: o.locale || "fr-FR",
+    timezoneId: o.timezoneId, serviceWorkers: o.serviceWorkers || "block",
+  });
+  if (!o.onboarding) await context.addInitScript(() => { try { if (!localStorage.getItem("flammesport:onboarded")) localStorage.setItem("flammesport:onboarded", "1"); } catch (e) { /* ignoré */ } });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  // Lundi 14 décembre 2026, 12h : pompes, tractions et planche sont prévus
-  await page.clock.install({ time: new Date("2026-12-14T12:00:00") });
-  await page.goto(`http://localhost:${server.address().port}/`);
-  return { page, errors, url: `http://localhost:${server.address().port}/` };
+  await page.clock.install({ time: new Date(o.time || "2026-12-14T12:00:00") });
+  const url = `http://localhost:${server.address().port}/`;
+  await page.goto(url);
+  return { page, errors, url, context, browser, server };
+}
+
+/** Saisit directement un état dans le navigateur (dates relatives au « lundi 14 décembre 2026 »). */
+async function seed(page, fn, ...args) {
+  await page.evaluate(fn, ...args);
+  await page.reload();
 }
 
 test("parcours complet : valider, corriger un jour passé, réglages, persistance", async (t) => {
-  const server = await serve();
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--no-sandbox"] });
-  t.after(async () => { await browser.close(); server.close(); });
-
-  const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  // Lundi 14 décembre 2026, 12h : pompes, tractions et planche sont prévus
-  await page.clock.install({ time: new Date("2026-12-14T12:00:00") });
-  await page.goto(`http://localhost:${server.address().port}/`);
+  const { page, errors } = await open(t);
 
   assert.strictEqual(await page.locator("#streakNum").innerText(), "0");
   assert.strictEqual(await page.locator("#goals .card").count(), 3);
@@ -125,7 +127,7 @@ test("notes du jour, thème sombre, modèles, sauvegardes", async (t) => {
   await page.click("#openSettings");
   await page.selectOption("#themeSel", "dark");
   assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-  await page.selectOption("#templateSel", "0"); // Squats
+  await page.selectOption("#templateSel", "4"); // Squats
   await page.click("#addTemplate");
   assert.strictEqual(await page.locator('#goalList .goal-edit input[data-f="name"][value="Squats"]').count(), 1);
   await page.click("#settings .dlg-head button");
@@ -155,6 +157,279 @@ test("niveau, défi de la semaine et récap s'affichent", async (t) => {
   await page.click("#recapNudge [data-goto]");
   assert.match(await page.locator("#recap").innerText(), /semaine/);
   await page.click("#finishAll").catch(() => {});
+});
+
+/* ===================== v4 ===================== */
+
+/** Un seul exercice (pompes, 10 par jour) et des jours déjà validés. */
+const seedOne = (page, days, extra) => page.evaluate(([days, extra]) => {
+  const L = window.Logic;
+  const s = L.freshState();
+  s.goals = [L.makeGoal({ id: "pompes", name: "Pompes", emoji: "💪", unit: "rép.", target: 10, step: 5 }, "2026-01-01")];
+  days.forEach((k) => L.setValue(s, k, "pompes", 10));
+  if (extra && extra.pauses) s.pauses = extra.pauses;
+  localStorage.setItem("flammesport:v1", JSON.stringify(s));
+}, [days, extra]);
+
+test("accueil guidé : choix des exercices, niveau, rappel ; ne revient pas ensuite", async (t) => {
+  const { page, errors } = await open(t, { onboarding: true });
+  await page.locator("#onboard[open]").waitFor();
+  assert.match(await page.locator("#obTitle").innerText(), /Bienvenue/);
+  await page.click("#obNext");
+  // Étape 2 : on retire la planche, on ajoute les squats, niveau « débutant »
+  await page.click('[data-ob-ex="planche"]');
+  await page.click('[data-ob-ex="squats"]');
+  await page.check('input[name="obLevel"][value="0.5"]');
+  await page.click("#obNext");
+  assert.match(await page.locator("#obTitle").innerText(), /rappel/i);
+  assert.match(await page.locator("#obNext").innerText(), /parti/i);
+  await page.click("#obNext");
+  await page.locator("#onboard[open]").waitFor({ state: "detached" }).catch(() => {});
+  assert.strictEqual(await page.locator("#onboard").evaluate((d) => d.open), false);
+  // Lundi : pompes (30 × 0,5 = 15), tractions (lun.), squats (30 × 0,5 = 15) ; pas de planche
+  assert.strictEqual(await page.locator('#goals [data-id="planche"]').count(), 0);
+  assert.match(await page.locator('#goals [data-id="pompes"] .card-sub').innerText(), /0 \/ 15/);
+  assert.strictEqual(await page.locator('#goals [data-id="squats"]').count(), 1);
+  // Après rechargement : plus d'accueil, objectifs conservés
+  await page.reload();
+  assert.strictEqual(await page.locator("#onboard").evaluate((d) => d.open), false);
+  assert.strictEqual(await page.locator('#goals [data-id="squats"]').count(), 1);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("accueil guidé : « Passer » garde les exercices par défaut", async (t) => {
+  const { page } = await open(t, { onboarding: true });
+  await page.locator("#onboard[open]").waitFor();
+  await page.click("#obSkip");
+  assert.strictEqual(await page.locator("#goals .card").count(), 3);
+  await page.reload();
+  assert.strictEqual(await page.locator("#onboard").evaluate((d) => d.open), false);
+});
+
+test("accueil guidé : pas montré à quelqu'un qui a déjà des données", async (t) => {
+  const { page } = await open(t, { onboarding: true });
+  await page.click("#obSkip");
+  await seedOne(page, ["2026-12-13"]);
+  await page.evaluate(() => localStorage.removeItem("flammesport:onboarded"));
+  await page.reload();
+  assert.strictEqual(await page.locator("#onboard").evaluate((d) => d.open), false);
+});
+
+test("annuler : un clic de trop se rattrape", async (t) => {
+  const { page } = await open(t);
+  const sub = page.locator('#goals [data-id="pompes"] .card-sub');
+  await page.click('[data-id="pompes"] [data-act="plus"]');
+  assert.match(await sub.innerText(), /^10 \/ 30/);
+  await page.locator("#toastUndo").waitFor();
+  await page.click("#toastUndo");
+  assert.match(await sub.innerText(), /^0 \/ 30/);
+  // « Tout valider » s'annule aussi
+  await page.click("#finishAll");
+  assert.strictEqual(await page.locator("#goals .card.done").count(), 3);
+  await page.click("#toastUndo");
+  assert.strictEqual(await page.locator("#goals .card.done").count(), 0);
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "0");
+});
+
+test("programme : l'objectif monte chaque semaine, modifier la cible le quitte", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click("#openSettings");
+  await page.selectOption("#programSel", "0"); // Objectif 50 pompes
+  assert.match(await page.locator("#programInfo").innerText(), /8 semaines/);
+  page.once("dialog", (d) => d.accept()); // remplacer les pompes existantes
+  await page.click("#startProgram");
+  await page.locator('#goalList [data-prog]').waitFor();
+  assert.match(await page.locator("#goalList [data-prog]").innerText(), /semaine 1\/8/);
+  // Le calendrier des cibles est écrit d'avance : 10 aujourd'hui, 15 dans une semaine, 50 à la fin
+  const targets = await page.evaluate(() => {
+    const L = window.Logic; const s = JSON.parse(localStorage.getItem("flammesport:v1"));
+    const g = s.goals.find((x) => x.program);
+    return [0, 7, 49].map((d) => L.targetOn(g, L.addDays("2026-12-14", d)));
+  });
+  assert.deepStrictEqual(targets, [10, 15, 50]);
+  await page.click("#settings .dlg-head button");
+  assert.match(await page.locator('#goals .card', { hasText: "semaine 1/8" }).first().innerText(), /0 \/ 10/);
+  // Modifier la cible : on quitte le programme et on garde la cible choisie
+  await page.click("#openSettings");
+  await page.fill('.goal-edit:has([data-prog]) [data-f="target"]', "12");
+  assert.strictEqual(await page.locator("#goalList [data-prog]").count(), 0);
+  assert.strictEqual(await page.evaluate(() => {
+    const L = window.Logic; const g = JSON.parse(localStorage.getItem("flammesport:v1")).goals.find((x) => x.name === "Pompes" && !x.archivedOn);
+    return L.targetOn(g, L.addDays("2026-12-14", 21));
+  }), 12);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("séries × répétitions : la cible est le produit, le bouton ajoute une série", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click("#openSettings");
+  await page.check('.goal-edit[data-id="pompes"] [data-f="setsOn"]'); // 30 → 3 × 10
+  assert.strictEqual(await page.inputValue('.goal-edit[data-id="pompes"] [data-f="sets"]'), "3");
+  assert.strictEqual(await page.inputValue('.goal-edit[data-id="pompes"] [data-f="reps"]'), "10");
+  await page.fill('.goal-edit[data-id="pompes"] [data-f="reps"]', "12");
+  assert.strictEqual(await page.inputValue('.goal-edit[data-id="pompes"] [data-f="target"]'), "36");
+  await page.click("#settings .dlg-head button");
+  const card = page.locator('#goals [data-id="pompes"]');
+  await card.locator(".card-sub", { hasText: "0/3 séries" }).waitFor();
+  assert.match(await card.locator(".card-sub").innerText(), /0 \/ 36 rép\. · 0\/3 séries/);
+  assert.match(await card.locator('[data-act="plus"]').innerText(), /\+1 série \(12\)/i);
+  await card.locator('[data-act="plus"]').click();
+  await card.locator('[data-act="plus"]').click();
+  assert.match(await card.locator(".card-sub").innerText(), /24 \/ 36 rép\. · 2\/3 séries/);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("cible différente selon le jour de la semaine", async (t) => {
+  const { page } = await open(t);
+  await page.click("#openSettings");
+  await page.click('.goal-edit[data-id="pompes"] details.byday summary');
+  await page.fill('.goal-edit[data-id="pompes"] [data-bd="0"]', "50"); // lundi
+  await page.click("#settings .dlg-head button");
+  await page.locator('#goals [data-id="pompes"] .card-sub', { hasText: "/ 50" }).waitFor();
+  // Mardi : cible habituelle
+  await page.click('#week button[data-key="2026-12-13"]'); // dimanche (passé : l'ancien réglage ne change pas)
+  assert.match(await page.locator('#goals [data-id="pompes"] .card-sub').innerText(), /0 \/ 30/);
+});
+
+test("pause : série protégée pendant les vacances, reprise possible", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click("#openSettings");
+  await page.selectOption("#pauseKind", "blessure");
+  await page.click("#startPause");
+  assert.strictEqual(await page.locator("#pauseList .backup-row").count(), 1);
+  await page.click("#settings .dlg-head button");
+  await page.locator("#pauseMsg").waitFor();
+  assert.match(await page.locator("#pauseMsg").innerText(), /En pause/);
+  assert.match(await page.locator('#week button[data-key="2026-12-14"]').getAttribute("aria-label"), /pause/);
+  await page.click("#pauseMsg [data-resume]");
+  assert.strictEqual(await page.locator("#pauseMsg").isHidden(), true);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("pause : la série survit à des jours sans exercice", async (t) => {
+  const { page } = await open(t, { time: "2026-12-17T12:00:00" });
+  await seedOne(page, ["2026-12-11", "2026-12-12", "2026-12-13"], { pauses: [{ from: "2026-12-14", to: "2026-12-16", kind: "vacances" }] });
+  await page.reload();
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "3");
+  // Même historique sans pause : la série est cassée
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("flammesport:v1")); s.pauses = []; localStorage.setItem("flammesport:v1", JSON.stringify(s)); });
+  await page.reload();
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "0");
+});
+
+test("palier de série : l'écran de célébration s'affiche au 3ᵉ jour", async (t) => {
+  const { page, errors } = await open(t);
+  await seedOne(page, ["2026-12-12", "2026-12-13"]);
+  await page.reload();
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "2");
+  await page.click('[data-id="pompes"] [data-act="finish"]');
+  await page.locator("#milestone[open]").waitFor();
+  assert.strictEqual(await page.locator("#msNum").innerText(), "3");
+  assert.match(await page.locator("#msTitle").innerText(), /Étincelle/);
+  await page.click("#msClose");
+  assert.strictEqual(await page.locator("#milestone").evaluate((d) => d.open), false);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("sélecteur d'icône : grille et émoji libre (même composé)", async (t) => {
+  const { page } = await open(t);
+  await page.click("#openSettings");
+  const btn = page.locator('.goal-edit[data-id="pompes"] [data-pick]');
+  await btn.click();
+  await page.click('#emojiGrid [data-emoji="🥊"]');
+  assert.strictEqual(await btn.innerText(), "🥊");
+  await btn.click();
+  await page.fill("#emojiOther", "🧘‍♀️");
+  await page.click("#emojiOtherOk");
+  assert.strictEqual(await btn.innerText(), "🧘‍♀️");
+  await page.click("#settings .dlg-head button");
+  await page.locator('#goals [data-id="pompes"] .card-emoji', { hasText: "🧘‍♀️" }).waitFor();
+});
+
+test("anglais : interface traduite, dates anglaises, changement de langue", async (t) => {
+  const { page, errors } = await open(t, { locale: "en-GB" });
+  assert.strictEqual(await page.evaluate(() => document.documentElement.lang), "en");
+  assert.match(await page.locator('.nav [data-tab="today"]').innerText(), /Today/);
+  assert.match(await page.locator("#dayTitle").innerText(), /Today · Monday 14 December/);
+  assert.match(await page.locator("#streakLabel").innerText(), /day/);
+  assert.match(await page.locator('#goals [data-id="pompes"] [data-act="plus"]').innerText(), /\+10 reps/i);
+  await page.click("#openSettings");
+  assert.match(await page.locator("#settingsTitle").innerText(), /Settings/);
+  assert.match(await page.locator("#startProgram").innerText(), /start this programme/i);
+  // Passer en français : la page se recharge et le choix est mémorisé
+  await page.selectOption("#langSel", "fr");
+  await page.waitForFunction(() => document.documentElement.lang === "fr");
+  assert.match(await page.locator("#dayTitle").innerText(), /Aujourd'hui · lundi 14 décembre/);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("minuit : l'appli passe au jour suivant toute seule et garde la série", async (t) => {
+  const { page } = await open(t, { time: "2026-12-14T23:58:00" });
+  await page.click("#finishAll");
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "1");
+  assert.match(await page.locator("#dayTitle").innerText(), /lundi 14 décembre/);
+  await page.clock.fastForward(3 * 60 * 1000); // 00:01
+  await page.locator("#dayTitle", { hasText: "mardi 15 décembre" }).waitFor();
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "1"); // aujourd'hui pas encore fini : la série tient
+  // Mardi : pompes, course, planche (pas de tractions) – rien de validé
+  assert.strictEqual(await page.locator("#goals .card").count(), 3);
+  assert.strictEqual(await page.locator("#goals .card.done").count(), 0);
+  // Hier (lundi) est resté validé
+  assert.match(await page.locator('#week button[data-key="2026-12-14"]').getAttribute("aria-label"), /journée validée/);
+});
+
+test("fuseaux horaires : le même instant n'est pas le même jour à Paris et à Los Angeles", async (t) => {
+  const instant = "2026-12-14T23:30:00Z"; // 00 h 30 le 15 à Paris, 15 h 30 le 14 à Los Angeles
+  const paris = await open(t, { time: instant, timezoneId: "Europe/Paris" });
+  assert.match(await paris.page.locator("#dayTitle").innerText(), /mardi 15 décembre/);
+  const la = await open(t, { time: instant, timezoneId: "America/Los_Angeles" });
+  assert.match(await la.page.locator("#dayTitle").innerText(), /lundi 14 décembre/);
+});
+
+test("changement d'heure : une série traverse la nuit du 29 mars 2026 (23 h) sans trou", async (t) => {
+  const { page } = await open(t, { time: "2026-03-30T12:00:00", timezoneId: "Europe/Paris" });
+  await seedOne(page, ["2026-03-27", "2026-03-28", "2026-03-29"]);
+  await page.reload();
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "3");
+  await page.click('[data-id="pompes"] [data-act="finish"]');
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "4");
+});
+
+test("mise à jour de l'appli : bandeau, puis rechargement seulement sur demande", async (t) => {
+  let version = "A";
+  const server = http.createServer((req, res) => {
+    const p = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    const file = p.endsWith("/") ? p + "index.html" : p;
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+    let body = fs.readFileSync(file);
+    if (file.endsWith("sw.js")) body = Buffer.from(body.toString().replace(/const CACHE = "[^"]+"/, `const CACHE = "test-${version}"`));
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
+    res.end(body);
+  });
+  await new Promise((r) => server.listen(0, r));
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--no-sandbox"] });
+  t.after(async () => { await browser.close(); server.close(); });
+  const context = await browser.newContext({ viewport: { width: 420, height: 860 }, locale: "fr-FR" });
+  await context.addInitScript(() => { try { localStorage.setItem("flammesport:onboarded", "1"); } catch (e) { /* ignoré */ } });
+  const page = await context.newPage();
+  await page.goto(`http://localhost:${server.address().port}/`);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  assert.strictEqual(await page.locator("#updateBanner").isHidden(), true); // première installation : pas de bandeau
+
+  // Une nouvelle version est déployée
+  version = "B";
+  await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+  await page.locator("#updateBanner").waitFor();
+  assert.match(await page.locator("#updateBanner").innerText(), /nouvelle version/i);
+  // Rien ne se recharge tout seul
+  await page.evaluate(() => { window.__still = true; });
+  await page.waitForTimeout(500);
+  assert.strictEqual(await page.evaluate(() => window.__still), true);
+  // Sur demande : la nouvelle version prend la main et la page se recharge
+  await page.click("#updateBtn");
+  await page.waitForFunction(() => window.__still === undefined);
+  await page.waitForFunction(async () => (await caches.keys()).includes("test-B"));
+  assert.strictEqual(await page.locator("#updateBanner").isHidden(), true);
 });
 
 /* ----- Accessibilité (axe-core) : toutes les vues, thème clair puis sombre ----- */
@@ -194,5 +469,44 @@ for (const scheme of ["light", "dark"]) {
     await page.click('[data-tab="today"]');
     await page.click('[data-id="pompes"] [data-act="session"]');
     await check("séance");
+  });
+}
+
+for (const scheme of ["light", "dark"]) {
+  test(`accessibilité (axe) – nouveautés v4, thème ${scheme}`, async (t) => {
+    const { page } = await open(t, { colorScheme: scheme, onboarding: true });
+    const check = async (label) => {
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      const msg = violations.map((v) => `${v.id} (${v.nodes.length}) : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+      assert.deepStrictEqual(msg, [], `${label} [${scheme}]`);
+    };
+    // Accueil guidé : les 3 étapes
+    await page.locator("#onboard[open]").waitFor();
+    await check("accueil 1");
+    await page.click("#obNext"); await check("accueil 2");
+    await page.click("#obNext"); await check("accueil 3");
+    await page.click("#obSkip").catch(() => {});
+    if (await page.locator("#onboard").evaluate((d) => d.open)) await page.keyboard.press("Escape");
+
+    // Réglages avec séries × reps, cible par jour, programme et pause actifs
+    await page.click("#openSettings");
+    await page.check('.goal-edit[data-id="tractions"] [data-f="setsOn"]');
+    await page.click('.goal-edit[data-id="pompes"] details.byday summary');
+    await page.fill('.goal-edit[data-id="pompes"] [data-bd="0"]', "40");
+    await page.selectOption("#pauseKind", "vacances");
+    await page.click("#startPause");
+    await check("réglages v4");
+    await page.click('.goal-edit[data-id="pompes"] [data-pick]');
+    await check("choix d'icône");
+    await page.keyboard.press("Escape");
+    await page.click("#settings .dlg-head button");
+    await check("aujourd'hui en pause");
+
+    // Écran de palier
+    await seedOne(page, ["2026-12-12", "2026-12-13"]);
+    await page.reload();
+    await page.click('[data-id="pompes"] [data-act="finish"]');
+    await page.locator("#milestone[open]").waitFor();
+    await check("palier");
   });
 }

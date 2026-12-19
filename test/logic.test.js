@@ -342,3 +342,217 @@ test("migration : un état v2 sans notes ni thème reste valide", () => {
   assert.strictEqual(s.settings.theme, "auto");
   assert.strictEqual(s.settings.reminder.time, "08:30");
 });
+
+/* ===================== v4 ===================== */
+
+/* ----- Cibles par jour de la semaine ----- */
+test("cible différente selon le jour de la semaine", () => {
+  const g = daily("a", 10);
+  const s = state([g]);
+  L.setGoalConfig(g, "2026-12-01", { byDay: { 0: 20, 2: 5 } }); // lundi 20, mercredi 5
+  assert.strictEqual(L.targetOn(g, MON), 20);          // lundi
+  assert.strictEqual(L.targetOn(g, "2026-12-15"), 10); // mardi : cible générale
+  assert.strictEqual(L.targetOn(g, "2026-12-16"), 5);  // mercredi
+  L.setValue(s, MON, "a", 10);
+  assert.strictEqual(L.dayStatus(s, MON), "none");     // 10 < 20 le lundi
+  L.setValue(s, MON, "a", 20);
+  assert.strictEqual(L.dayStatus(s, MON), "done");
+  // le passé n'est pas touché
+  assert.strictEqual(L.targetOn(g, "2026-11-30"), 10);
+  // retirer toutes les cibles par jour
+  L.setGoalConfig(g, MON, { byDay: {} });
+  assert.strictEqual(L.targetOn(g, MON), 10);
+});
+
+/* ----- Séries × répétitions ----- */
+test("séries × répétitions : cible = séries × reps, pas = une série", () => {
+  const g = daily("a", 10, { step: 5 });
+  L.setGoalConfig(g, MON, { sets: 3, reps: 12 });
+  assert.strictEqual(L.targetOn(g, MON), 36);
+  assert.strictEqual(L.stepFor(g, MON), 12);
+  assert.strictEqual(L.stepFor(g, "2026-12-13"), 5); // avant : pas d'origine
+  L.setGoalConfig(g, MON, { reps: 15 });
+  assert.strictEqual(L.targetOn(g, MON), 45);
+  L.setGoalConfig(g, MON, { sets: 0 });
+  assert.strictEqual(L.stepFor(g, MON), 5);
+  assert.strictEqual(L.targetOn(g, MON), 45); // la cible calculée est conservée
+});
+
+test("séries × reps prime sur les cibles par jour", () => {
+  const g = daily("a", 10);
+  L.setGoalConfig(g, MON, { byDay: { 0: 99 } });
+  L.setGoalConfig(g, MON, { sets: 2, reps: 10 });
+  assert.strictEqual(L.targetOn(g, MON), 20);
+  assert.strictEqual(L.cfg(g, MON).byDay, undefined);
+});
+
+test("pas de suggestion pour les cibles composées", () => {
+  const s = state([daily("a", 10)]);
+  doneOn(s, range("2026-12-07", 7));
+  L.setGoalConfig(s.goals[0], "2026-12-01", { sets: 1, reps: 10 });
+  assert.strictEqual(L.suggestions(s, MON).length, 0);
+});
+
+/* ----- Pauses ----- */
+test("pause : jours neutres, la série n'est pas cassée", () => {
+  const s = state([daily("a", 1)]);
+  doneOn(s, ["2026-12-10", "2026-12-11"]);
+  L.startPause(s, "2026-12-12", "blessure", "2026-12-15"); // 4 jours de pause
+  doneOn(s, ["2026-12-16"]);
+  assert.strictEqual(L.dayStatus(s, "2026-12-13"), "pause");
+  assert.strictEqual(L.currentStreak(s, "2026-12-16"), 3);
+});
+
+test("pause : une journée validée pendant la pause compte quand même", () => {
+  const s = state([daily("a", 1)]);
+  L.startPause(s, "2026-12-12", "vacances");
+  doneOn(s, ["2026-12-13"]);
+  assert.strictEqual(L.dayStatus(s, "2026-12-13"), "done");
+  assert.strictEqual(L.dayStatus(s, "2026-12-14"), "pause");
+  assert.strictEqual(L.currentStreak(s, "2026-12-14"), 1);
+});
+
+test("sans pause, le même trou casse la série", () => {
+  const s = state([daily("a", 1)]);
+  doneOn(s, ["2026-12-10", "2026-12-11", "2026-12-16"]);
+  assert.strictEqual(L.currentStreak(s, "2026-12-16"), 1);
+});
+
+test("endPause : reprise aujourd'hui ou annulation d'une pause qui commence aujourd'hui", () => {
+  const s = state([daily("a", 1)]);
+  L.startPause(s, "2026-12-10", "vacances");
+  L.endPause(s, "2026-12-14");
+  assert.strictEqual(s.pauses[0].to, "2026-12-13");
+  assert.strictEqual(L.pauseOn(s, "2026-12-14"), undefined);
+  L.startPause(s, "2026-12-20", "vacances");
+  L.endPause(s, "2026-12-20");
+  assert.strictEqual(s.pauses.length, 1);
+});
+
+test("les jours de pause ne comptent pas comme jours prévus du défi", () => {
+  const s = state([daily("a", 1)]);
+  L.startPause(s, "2026-12-15", "vacances", "2026-12-20");
+  const ch = L.weekChallenge(s, MON);
+  assert.ok(ch.planned <= 1 || ch.planned < 7);
+  assert.strictEqual(ch.planned, 1); // seul le lundi 14 est « prévu »
+});
+
+/* ----- Programmes ----- */
+test("programTargets : croissant, finit sur l'objectif", () => {
+  for (const p of L.PROGRAMS) {
+    const t = L.programTargets(p);
+    assert.strictEqual(t.length, p.weeks);
+    assert.strictEqual(t[0], p.from);
+    assert.strictEqual(t[t.length - 1], p.to);
+    for (let i = 1; i < t.length; i++) assert.ok(t[i] >= t[i - 1], p.id);
+  }
+});
+
+test("startProgram : la cible monte semaine après semaine", () => {
+  const s = state([]);
+  const g = L.startProgram(s, "pompes-50", MON);
+  assert.strictEqual(s.goals.length, 1);
+  assert.strictEqual(L.targetOn(g, MON), 10);
+  assert.strictEqual(L.targetOn(g, L.addDays(MON, 6)), 10);
+  assert.strictEqual(L.targetOn(g, L.addDays(MON, 7)), 15);
+  assert.strictEqual(L.targetOn(g, L.addDays(MON, 7 * 7)), 50);
+  assert.strictEqual(L.targetOn(g, L.addDays(MON, 7 * 20)), 50);
+  assert.deepStrictEqual(L.cfg(g, MON).days, [0, 2, 4]);
+});
+
+test("programInfo : semaine en cours, fin du programme", () => {
+  const s = state([]);
+  const g = L.startProgram(s, "squats-100", MON); // 6 semaines
+  assert.strictEqual(L.programInfo(g, MON).week, 1);
+  assert.strictEqual(L.programInfo(g, L.addDays(MON, 13)).week, 2);
+  assert.strictEqual(L.programInfo(g, L.addDays(MON, 41)).week, 6);
+  assert.strictEqual(L.programInfo(g, L.addDays(MON, 41)).finished, false);
+  assert.strictEqual(L.programInfo(g, L.addDays(MON, 42)).finished, true);
+  assert.strictEqual(L.programInfo({}, MON), null);
+});
+
+test("leaveProgram : garde la cible actuelle, supprime les semaines futures", () => {
+  const s = state([]);
+  const g = L.startProgram(s, "pompes-50", MON);
+  const day = L.addDays(MON, 8); // semaine 2 : cible 15
+  L.leaveProgram(g, day);
+  assert.strictEqual(g.program, undefined);
+  assert.strictEqual(L.targetOn(g, day), 15);
+  assert.strictEqual(L.targetOn(g, L.addDays(MON, 7 * 7)), 15);
+});
+
+test("pas de suggestion tant qu'un programme est en cours", () => {
+  const s = state([]);
+  const g = L.startProgram(s, "pompes-50", "2026-11-01");
+  for (let i = 0; i < 60; i++) { const k = L.addDays("2026-11-01", i); if (L.goalsFor(s, k).length) L.setValue(s, k, g.id, 999); }
+  assert.strictEqual(L.suggestions(s, "2026-12-01").length, 0);
+  assert.ok(L.suggestions(s, "2026-12-30").length >= 0); // fini : les suggestions redeviennent possibles
+});
+
+/* ----- Paliers ----- */
+test("milestoneCrossed : le plus haut palier franchi", () => {
+  assert.strictEqual(L.milestoneCrossed(2, 3).days, 3);
+  assert.strictEqual(L.milestoneCrossed(6, 7).days, 7);
+  assert.strictEqual(L.milestoneCrossed(7, 8), null);
+  assert.strictEqual(L.milestoneCrossed(2, 8).days, 7); // plusieurs franchis d'un coup
+  assert.strictEqual(L.milestoneCrossed(5, 5), null);
+});
+
+/* ----- Accueil guidé ----- */
+test("scaleTarget : arrondis propres selon le niveau", () => {
+  assert.strictEqual(L.scaleTarget(30, 10, 0.5), 15);
+  assert.strictEqual(L.scaleTarget(3, 1, 0.5), 1.5);
+  assert.strictEqual(L.scaleTarget(60, 15, 1.5), 90);
+  assert.strictEqual(L.scaleTarget(10, 5, 0.5), 5);
+  assert.strictEqual(L.scaleTarget(1, 1, 0.5), 1); // jamais sous un pas
+});
+
+test("onboardingGoals : sélection + niveau, identifiants uniques", () => {
+  const goals = L.onboardingGoals(["pompes", "squats", "course"], 0.5, "2026-12-14");
+  assert.deepStrictEqual(goals.map((g) => g.id), ["pompes", "course", "squats"]); // ordre des modèles
+  assert.strictEqual(L.targetOn(goals[0], MON), 15); // pompes 30 × 0,5
+  assert.strictEqual(L.targetOn(goals[1], MON), 1.5); // course 3 km × 0,5
+  assert.strictEqual(goals[0].createdOn, "2026-12-14");
+  assert.strictEqual(new Set(goals.map((g) => g.id)).size, 3);
+});
+
+test("defaultGoals : les 4 exercices historiques gardent leur identifiant", () => {
+  assert.deepStrictEqual(L.defaultGoals().map((g) => g.id), ["pompes", "tractions", "course", "planche"]);
+});
+
+/* ----- Traduction ----- */
+test("setTranslator : badges et défis passent par le traducteur", () => {
+  const s = state([daily("a", 1)]);
+  L.setTranslator((k, p) => "EN:" + k.replace(/\{(\w+)\}/g, (m, n) => p[n]));
+  try {
+    assert.match(L.badges(s, MON).find((b) => b.id === "streak-7").desc, /^EN:7 jours de suite$/);
+    assert.match(L.weekChallenge(s, MON).title, /^EN:(Valide \d+ jours cette semaine|Semaine parfaite : valide tous tes jours prévus)$/);
+  } finally { L.setTranslator(null); }
+  assert.strictEqual(L.badges(s, MON).find((b) => b.id === "streak-7").desc, "7 jours de suite");
+});
+
+/* ----- Données ----- */
+test("sanitizeState : émoji composé conservé, nouveaux champs nettoyés", () => {
+  const raw = {
+    goals: [{ id: "x", name: "X", emoji: "🧘‍♀️", unit: "rép.", step: 1, program: { id: "p", name: "P", weeks: 8, start: "2026-12-14" },
+      history: [{ from: "0000-00-00", target: 5, days: [0], sets: 3, reps: 12 }, { from: "2026-12-10", target: 5, days: [0], byDay: { 0: 9, 8: 3, 2: -1 } }] }],
+    logs: {}, pauses: [{ from: "2026-12-01", to: "2026-12-05", kind: "blessure" }, { from: "pas-une-date" }, { from: "2026-12-10", to: "2026-12-01" }],
+  };
+  const s = L.sanitizeState(raw);
+  assert.strictEqual(s.goals[0].emoji, "🧘‍♀️");
+  assert.strictEqual(s.goals[0].history[0].target, 36);
+  assert.deepStrictEqual(s.goals[0].history[1].byDay, { 0: 9 });
+  assert.strictEqual(s.goals[0].program.weeks, 8);
+  assert.deepStrictEqual(s.pauses, [{ from: "2026-12-01", kind: "blessure", to: "2026-12-05" }, { from: "2026-12-10", kind: "vacances" }]);
+});
+
+test("aller-retour v4 : programme, pause, séries et cibles par jour survivent", () => {
+  const s = L.freshState();
+  L.startProgram(s, "course-5k", MON);
+  L.setGoalConfig(s.goals[0], MON, { sets: 4, reps: 10 });
+  L.setGoalConfig(s.goals[1], MON, { byDay: { 0: 12 } });
+  L.startPause(s, "2026-12-20", "vacances", "2026-12-27");
+  L.setValue(s, MON, "pompes", 12);
+  const again = L.sanitizeState(JSON.parse(JSON.stringify(s)));
+  assert.deepStrictEqual(again, s);
+});

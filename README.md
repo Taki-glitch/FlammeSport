@@ -13,6 +13,18 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v4**
+- **Accueil guidé** au premier lancement : choix des exercices, niveau (débutant / intermédiaire / confirmé) et rappel
+- **Annuler** : chaque saisie propose « ↩ Annuler » pendant quelques secondes
+- **Programmes progressifs** : « 50 pompes en 8 semaines », 100 squats, planche 2 min, 5 km — la cible monte chaque semaine toute seule
+- **Séries × répétitions** (3 × 12) : le bouton ajoute une série, la carte affiche « 2/3 séries »
+- **Cible différente selon le jour** (lundi 50, mercredi 30…)
+- **Pause** (vacances, blessure) : la série est protégée, aucun objectif n'est attendu ; reprise à tout moment
+- **Paliers de série animés** (3, 7, 14, 30, 100 jours) avec écran de célébration
+- **Sélecteur d'icônes** (grille + émoji libre)
+- **Français / English** : suit la langue de l'appareil, modifiable dans les réglages
+- **Mise à jour de l'appli** : un bandeau « Nouvelle version disponible » apparaît ; la page ne se recharge jamais sans ton accord
+
 **Motivation**
 - Série de jours 🔥 : une journée est validée quand **tous** les objectifs quotidiens prévus sont atteints (jours de repos neutres)
 - **Boucliers ❄️** : +1 tous les 7 jours de suite (2 max), ils sauvent la série un jour manqué
@@ -39,7 +51,7 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 
 ```bash
 npm start            # puis ouvrir http://localhost:8000  (le mode installable/hors-ligne demande http)
-npm test             # tests de la logique (Node ≥ 18, aucune dépendance)
+npm test             # tests de la logique, des dates (heure d'été) et de la traduction (Node ≥ 18, aucune dépendance)
 npm install && npx playwright install chromium && npm run test:e2e   # tests dans un vrai navigateur (parcours + accessibilité)
 ```
 
@@ -47,11 +59,15 @@ npm install && npx playwright install chromium && npm run test:e2e   # tests dan
 
 ```
 index.html · manifest.webmanifest · sw.js · icons/
-src/logic.js   # logique pure (séries, boucliers, succès, stats) – testée
+src/logic.js   # logique pure (séries, boucliers, pauses, programmes, succès, stats) – testée
+src/i18n.js    # traduction FR / EN (la clé est le texte français)
 src/app.js     # interface
 src/style.css
+scripts/i18n-keys.js # liste les textes à traduire (utilisé par le test de traduction)
 test/logic.test.js   # tests unitaires
-test/e2e.test.js     # parcours complets + accessibilité (axe) avec Playwright
+test/dates.test.js   # dates : changement d'heure, fin d'année (fuseau Europe/Paris forcé)
+test/i18n.test.js    # chaque texte a sa traduction anglaise
+test/e2e.test.js     # parcours complets, minuit, fuseaux, mise à jour, accessibilité (axe) avec Playwright
 .github/workflows/   # CI (tests) + déploiement GitHub Pages
 ```
 
@@ -62,7 +78,9 @@ Tout ce qui est dérivé (série, record, boucliers) est **recalculé à partir 
 ## Déployer gratuitement
 
 Settings → Pages → Source : **GitHub Actions**. Chaque fusion sur `main` met le site en ligne (workflow `pages.yml`).
-Pense à incrémenter `CACHE` dans `sw.js` si tu changes les fichiers listés dans `FILES`.
+Incrémente `CACHE` dans `sw.js` à chaque version : c'est ce changement qui déclenche le bandeau « Nouvelle version disponible » chez les utilisateurs. Ajoute aussi tout nouveau fichier à `FILES`.
+
+**Ajouter un texte** : écris-le en français dans le code avec `t("…")`, puis ajoute sa version anglaise dans `src/i18n.js` ; `npm test` signale ce qui manque.
 
 ## Limites actuelles et idées
 

@@ -22,154 +22,217 @@
         </div>
       </div>
       <div class="top-right">
-        <span class="chip" id="shields" title="Boucliers de série"></span>
-        <button class="icon-btn" id="openSettings" aria-label="Réglages">⚙️</button>
+        <span class="chip" id="shields"></span>
+        <button class="icon-btn" id="openSettings" aria-label="Réglages" data-ta="aria-label">⚙️</button>
       </div>
     </header>
 
+    <div class="banner update" id="updateBanner" role="status" hidden>
+      <span data-t>✨ Une nouvelle version est disponible.</span>
+      <button class="btn btn-primary small" id="updateBtn" data-t>Mettre à jour</button>
+    </div>
     <div class="banner" id="banner" role="alert" hidden></div>
 
     <!-- Onglet : Aujourd'hui -->
-    <section id="tab-today" class="tab" aria-label="Aujourd'hui">
-      <div class="week" id="week" role="group" aria-label="7 derniers jours"></div>
+    <section id="tab-today" class="tab" aria-label="Aujourd'hui" data-ta="aria-label">
+      <div class="week" id="week" role="group" aria-label="7 derniers jours" data-ta="aria-label"></div>
       <div class="stats" id="stats"></div>
       <div id="progress"></div>
       <div id="recapNudge"></div>
       <div id="suggestions"></div>
       <div class="title-row">
         <h2 class="section-title" id="dayTitle">Aujourd'hui</h2>
-        <button class="btn btn-link" id="backToday" hidden>↩ Aujourd'hui</button>
+        <button class="btn btn-link" id="backToday" hidden data-t>↩ Aujourd'hui</button>
       </div>
+      <div class="card pause-card" id="pauseMsg" hidden></div>
       <div id="goals" class="goals"></div>
-      <button class="btn btn-secondary btn-block" id="finishAll" hidden>✅ Tout valider</button>
-      <p class="rest-msg" id="restMsg" hidden>😴 Jour de repos : aucun objectif quotidien prévu.</p>
+      <button class="btn btn-secondary btn-block" id="finishAll" hidden data-t>✅ Tout valider</button>
+      <p class="rest-msg" id="restMsg" hidden data-t>😴 Jour de repos : aucun objectif quotidien prévu.</p>
       <div id="weekly"></div>
       <div id="notes"></div>
     </section>
 
     <!-- Onglet : Calendrier -->
-    <section id="tab-calendar" class="tab" aria-label="Calendrier" hidden>
+    <section id="tab-calendar" class="tab" aria-label="Calendrier" data-ta="aria-label" hidden>
       <div class="cal-head">
-        <button class="icon-btn" id="calPrev" aria-label="Mois précédent">◀</button>
+        <button class="icon-btn" id="calPrev" aria-label="Mois précédent" data-ta="aria-label">◀</button>
         <h2 class="section-title" id="calTitle"></h2>
-        <button class="icon-btn" id="calNext" aria-label="Mois suivant">▶</button>
+        <button class="icon-btn" id="calNext" aria-label="Mois suivant" data-ta="aria-label">▶</button>
       </div>
       <div class="cal" id="cal"></div>
-      <p class="hint">Touche un jour pour voir ou corriger ses exercices. 🔥 validé · • en cours · ❄️ sauvé par un bouclier · zz repos</p>
+      <p class="hint" data-t>Touche un jour pour voir ou corriger ses exercices. 🔥 validé · • en cours · ❄️ sauvé par un bouclier · ⏸ pause · zz repos</p>
     </section>
 
     <!-- Onglet : Stats -->
-    <section id="tab-stats" class="tab" aria-label="Statistiques" hidden>
+    <section id="tab-stats" class="tab" aria-label="Statistiques" data-ta="aria-label" hidden>
       <div id="levelCard"></div>
       <div class="stats" id="statsBig"></div>
-      <button class="btn btn-secondary btn-block" id="shareBtn">📤 Partager ma série</button>
-      <h3 class="sub-title">📋 Récap de la semaine dernière</h3>
+      <button class="btn btn-secondary btn-block" id="shareBtn" data-t>📤 Partager ma série</button>
+      <h3 class="sub-title" data-t>📋 Récap de la semaine dernière</h3>
       <div id="recap"></div>
-      <h3 class="sub-title">Évolution</h3>
+      <h3 class="sub-title" data-t>Évolution</h3>
       <div id="charts"></div>
     </section>
 
     <!-- Onglet : Succès -->
-    <section id="tab-badges" class="tab" aria-label="Succès" hidden>
+    <section id="tab-badges" class="tab" aria-label="Succès" data-ta="aria-label" hidden>
       <div id="badges" class="badges"></div>
     </section>
   </main>
 
-  <nav class="nav" aria-label="Navigation">
-    <button data-tab="today" class="on" aria-current="page"><span aria-hidden="true">🏠</span>Aujourd'hui</button>
-    <button data-tab="calendar"><span aria-hidden="true">📅</span>Calendrier</button>
-    <button data-tab="stats"><span aria-hidden="true">📈</span>Stats</button>
-    <button data-tab="badges"><span aria-hidden="true">🏅</span>Succès</button>
+  <nav class="nav" aria-label="Navigation" data-ta="aria-label">
+    <button data-tab="today" class="on" aria-current="page"><span aria-hidden="true">🏠</span><span data-t>Aujourd'hui</span></button>
+    <button data-tab="calendar"><span aria-hidden="true">📅</span><span data-t>Calendrier</span></button>
+    <button data-tab="stats"><span aria-hidden="true">📈</span><span data-t>Stats</span></button>
+    <button data-tab="badges"><span aria-hidden="true">🏅</span><span data-t>Succès</span></button>
   </nav>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toastMsg"></span>
+    <button class="toast-btn" id="toastUndo" hidden data-t>↩ Annuler</button>
+  </div>
   <canvas id="confetti" aria-hidden="true"></canvas>
 
+  <!-- Réglages -->
   <dialog id="settings" aria-labelledby="settingsTitle">
     <form method="dialog" class="dlg-head">
-      <h2 id="settingsTitle">Réglages</h2>
-      <button class="icon-btn" aria-label="Fermer">✕</button>
+      <h2 id="settingsTitle" data-t>Réglages</h2>
+      <button class="icon-btn" aria-label="Fermer" data-ta="aria-label">✕</button>
     </form>
 
-    <h3>Mes objectifs</h3>
+    <h3 data-t>Mes objectifs</h3>
     <div id="goalList"></div>
     <div class="row">
-      <button class="btn btn-secondary" id="addGoal">+ Exercice quotidien</button>
-      <button class="btn btn-secondary" id="addWeekly">+ Objectif hebdo</button>
+      <button class="btn btn-secondary" id="addGoal" data-t>+ Exercice quotidien</button>
+      <button class="btn btn-secondary" id="addWeekly" data-t>+ Objectif hebdo</button>
     </div>
+    <label class="field-inline" for="templateSel"><span data-t>Ajouter depuis un modèle</span><select id="templateSel"></select></label>
+    <button class="btn btn-secondary" id="addTemplate" data-t>+ Ajouter ce modèle</button>
 
-    <label class="field-inline" for="templateSel">Ajouter depuis un modèle
-      <select id="templateSel"></select>
+    <h3 data-t>Programmes</h3>
+    <p class="hint" data-t>Un programme fait monter ton objectif un peu chaque semaine, tout seul.</p>
+    <label class="field-inline" for="programSel"><span data-t>Choisir un programme</span><select id="programSel"></select></label>
+    <p class="hint" id="programInfo"></p>
+    <button class="btn btn-secondary" id="startProgram" data-t>▶ Démarrer ce programme</button>
+
+    <h3 data-t>Pause</h3>
+    <p class="hint" data-t>Vacances, blessure… Pendant une pause, ta série est protégée et aucun objectif n'est attendu.</p>
+    <div id="pauseList"></div>
+    <label class="field-inline" for="pauseKind"><span data-t>Raison</span>
+      <select id="pauseKind"><option value="vacances" data-t>🏖️ Vacances</option><option value="blessure" data-t>🩹 Blessure</option></select>
     </label>
-    <button class="btn btn-secondary" id="addTemplate">+ Ajouter ce modèle</button>
+    <label class="field-inline" for="pauseTo"><span data-t>Jusqu'au (facultatif)</span><input type="date" id="pauseTo"></label>
+    <button class="btn btn-secondary" id="startPause" data-t>⏸ Mettre en pause à partir d'aujourd'hui</button>
 
-    <h3>Apparence</h3>
-    <label class="field-inline" for="themeSel">Thème
+    <h3 data-t>Apparence</h3>
+    <label class="field-inline" for="themeSel"><span data-t>Thème</span>
       <select id="themeSel">
-        <option value="auto">Automatique (appareil)</option>
-        <option value="light">Clair</option>
-        <option value="dark">Sombre</option>
+        <option value="auto" data-t>Automatique (appareil)</option>
+        <option value="light" data-t>Clair</option>
+        <option value="dark" data-t>Sombre</option>
+      </select>
+    </label>
+    <label class="field-inline" for="langSel"><span data-t>Langue</span>
+      <select id="langSel">
+        <option value="auto" data-t>Automatique (appareil)</option>
+        <option value="fr">Français</option>
+        <option value="en">English</option>
       </select>
     </label>
 
-    <h3>Rappel</h3>
-    <label class="check"><input type="checkbox" id="remindOn"> Me rappeler si ma journée n'est pas validée</label>
-    <label class="field-inline">À partir de <input type="time" id="remindTime" value="19:00"></label>
-    <p class="hint" id="remindHint">Le rappel s'affiche quand l'appli est ouverte ou en arrière-plan. Un rappel appli fermée demanderait un petit serveur (idée pour plus tard).</p>
+    <h3 data-t>Rappel</h3>
+    <label class="check"><input type="checkbox" id="remindOn"><span data-t>Me rappeler si ma journée n'est pas validée</span></label>
+    <label class="field-inline"><span data-t>À partir de</span><input type="time" id="remindTime" value="19:00"></label>
+    <p class="hint" id="remindHint" data-t>Le rappel s'affiche quand l'appli est ouverte ou en arrière-plan. Un rappel appli fermée demanderait un petit serveur (idée pour plus tard).</p>
 
-    <h3>Installer l'appli</h3>
-    <button class="btn btn-secondary" id="installBtn" hidden>📲 Installer FlammeSport</button>
-    <p class="hint" id="installHint">Sur iPhone : Partager → « Sur l'écran d'accueil ». Sur Android / ordinateur : menu du navigateur → « Installer l'application ».</p>
+    <h3 data-t>Installer l'appli</h3>
+    <button class="btn btn-secondary" id="installBtn" hidden data-t>📲 Installer FlammeSport</button>
+    <p class="hint" id="installHint" data-t>Sur iPhone : Partager → « Sur l'écran d'accueil ». Sur Android / ordinateur : menu du navigateur → « Installer l'application ».</p>
 
-    <h3>Mes données</h3>
-    <p class="hint">Tout est enregistré sur cet appareil, dans ton navigateur. Exporte de temps en temps une sauvegarde.</p>
+    <h3 data-t>Mes données</h3>
+    <p class="hint" data-t>Tout est enregistré sur cet appareil, dans ton navigateur. Exporte de temps en temps une sauvegarde.</p>
     <p class="hint" id="exportInfo"></p>
     <div class="row">
-      <button class="btn btn-secondary" id="exportBtn">Exporter</button>
-      <label class="btn btn-secondary" for="importFile">Importer</label>
+      <button class="btn btn-secondary" id="exportBtn" data-t>Exporter</button>
+      <label class="btn btn-secondary" for="importFile" data-t>Importer</label>
       <input type="file" id="importFile" accept="application/json" hidden>
     </div>
-    <h3>Sauvegardes automatiques</h3>
-    <p class="hint">Une copie par jour est gardée sur cet appareil (7 jours). Utile si tu te trompes ou si une importation tourne mal.</p>
+    <h3 data-t>Sauvegardes automatiques</h3>
+    <p class="hint" data-t>Une copie par jour est gardée sur cet appareil (7 jours). Utile si tu te trompes ou si une importation tourne mal.</p>
     <div id="backups"></div>
-    <button class="btn btn-danger" id="resetBtn">Tout réinitialiser</button>
+    <button class="btn btn-danger" id="resetBtn" data-t>Tout réinitialiser</button>
   </dialog>
 
+  <!-- Séance (chrono / compteur / repos) -->
   <dialog id="session" aria-labelledby="sessTitle">
     <form method="dialog" class="dlg-head">
       <h2 id="sessTitle">Séance</h2>
-      <button class="icon-btn" aria-label="Fermer">✕</button>
+      <button class="icon-btn" aria-label="Fermer" data-ta="aria-label">✕</button>
     </form>
 
     <div id="sessChrono" hidden>
-      <div class="big" id="chronoDisplay" role="timer" aria-label="Chronomètre">00:00</div>
+      <div class="big" id="chronoDisplay" role="timer" aria-label="Chronomètre" data-ta="aria-label">00:00</div>
       <div class="row center">
         <button class="btn btn-orange" id="chronoToggle">▶ Démarrer</button>
-        <button class="btn btn-secondary" id="chronoReset">Remise à zéro</button>
+        <button class="btn btn-secondary" id="chronoReset" data-t>Remise à zéro</button>
       </div>
     </div>
 
     <div id="sessCount" hidden>
+      <p class="hint center" id="sessHint"></p>
       <div class="big" id="countDisplay" aria-live="polite">0</div>
-      <button class="btn btn-orange btn-huge" id="countPlus" aria-label="Ajouter une répétition">+1</button>
+      <button class="btn btn-orange btn-huge" id="countPlus" aria-label="Ajouter une répétition" data-ta="aria-label">+1</button>
       <div class="row center">
-        <button class="btn btn-secondary" id="countMinus" aria-label="Retirer une répétition">−1</button>
-        <button class="btn btn-secondary" id="countReset">Remise à zéro</button>
+        <button class="btn btn-secondary" id="countMinus" aria-label="Retirer une répétition" data-ta="aria-label">−1</button>
+        <button class="btn btn-secondary" id="countReset" data-t>Remise à zéro</button>
       </div>
     </div>
 
     <button class="btn btn-primary btn-block" id="sessAdd">Ajouter au total</button>
 
-    <h3>⏱ Temps de repos</h3>
+    <h3 data-t>⏱ Temps de repos</h3>
     <div class="row center" id="restBtns">
       <button class="btn btn-secondary" data-rest="30">30 s</button>
       <button class="btn btn-secondary" data-rest="60">60 s</button>
       <button class="btn btn-secondary" data-rest="90">90 s</button>
       <button class="btn btn-secondary" data-rest="120">2 min</button>
     </div>
-    <div class="big small" id="restDisplay" role="timer" aria-label="Temps de repos restant"></div>
+    <div class="big small" id="restDisplay" role="timer" aria-label="Temps de repos restant" data-ta="aria-label"></div>
   </dialog>
 
+  <!-- Accueil guidé -->
+  <dialog id="onboard" aria-labelledby="obTitle">
+    <div class="ob-dots" id="obDots" aria-hidden="true"></div>
+    <h2 id="obTitle"></h2>
+    <div id="obBody"></div>
+    <div class="row ob-actions">
+      <button class="btn btn-ghost" id="obSkip" data-t>Passer</button>
+      <button class="btn btn-ghost" id="obBack" hidden data-t>Retour</button>
+      <button class="btn btn-primary" id="obNext" data-t>Suivant</button>
+    </div>
+  </dialog>
+
+  <!-- Paliers de série -->
+  <dialog id="milestone" class="milestone" aria-labelledby="msTitle">
+    <div class="ms-flame" aria-hidden="true">🔥</div>
+    <div class="ms-num" id="msNum" aria-hidden="true">7</div>
+    <h2 id="msTitle"></h2>
+    <p id="msSub"></p>
+    <button class="btn btn-primary btn-block" id="msClose" data-t>Continuer</button>
+  </dialog>
+
+  <!-- Choix d'une icône -->
+  <dialog id="emojiPick" aria-labelledby="epTitle">
+    <form method="dialog" class="dlg-head">
+      <h2 id="epTitle" data-t>Choisir une icône</h2>
+      <button class="icon-btn" aria-label="Fermer" data-ta="aria-label">✕</button>
+    </form>
+    <div class="emoji-grid" id="emojiGrid"></div>
+    <label class="field-inline" for="emojiOther"><span data-t>Autre émoji</span><input id="emojiOther" maxlength="12" autocomplete="off"></label>
+    <button class="btn btn-secondary" id="emojiOtherOk" data-t>Utiliser cet émoji</button>
+  </dialog>
+
+  <script src="src/i18n.js"></script>
   <script src="src/logic.js"></script>
   <script src="src/app.js"></script>
 </body>
