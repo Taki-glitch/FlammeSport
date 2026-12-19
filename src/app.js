@@ -1,16 +1,28 @@
 (function () {
   "use strict";
   const L = window.Logic;
-  const STORAGE_KEY = "flammesport:v1"; // même clé que la v1 : les données sont migrées automatiquement
-  const DAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
-  const ICONS = { done: "🔥", partial: "•", frozen: "❄️", rest: "zz", none: "", future: "" };
+  const I = window.I18n;
+  const t = I.t, tn = I.tn;
+  // La logique produit des textes (succès, défis…) : on lui branche le traducteur AVANT de charger les données.
+  L.setTranslator(t);
+  L.setLocale(I.locale);
+
+  const STORAGE_KEY = "flammesport:v1"; // même clé depuis la v1 : les données sont migrées automatiquement
+  const BACKUP_KEY = "flammesport:backups";
+  const ONBOARD_KEY = "flammesport:onboarded"; // propre à l'appareil : l'accueil guidé n'est montré qu'une fois
+  const DAY_LETTERS = I.lang === "fr" ? ["L", "M", "M", "J", "V", "S", "D"] : ["M", "T", "W", "T", "F", "S", "S"];
+  // 14 décembre 2026 = un lundi : sert à obtenir les noms des jours dans la langue de l'appareil
+  const dayName = (i, style) => new Date(2026, 11, 14 + i, 12).toLocaleDateString(I.locale, { weekday: style || "short" });
+  const ICONS = { done: "🔥", partial: "•", frozen: "❄️", pause: "⏸", rest: "zz", none: "", future: "" };
   const MOODS = ["😫", "😕", "🙂", "😄", "🤩"];
   const MOOD_LABELS = ["Épuisé", "Difficile", "Correct", "Bien", "Excellent"];
-  const BACKUP_KEY = "flammesport:backups";
   const STATUS_LABEL = {
     done: "journée validée", partial: "en cours", frozen: "série sauvée par un bouclier",
-    rest: "jour de repos", none: "rien de validé", future: "à venir",
+    pause: "jour de pause", rest: "jour de repos", none: "rien de validé", future: "à venir",
   };
+  const EMOJIS = ["💪", "🏃", "🚶", "🚴", "🏊", "🧘", "🤸", "🏋️", "🧗", "🦵", "🔥", "⚡", "⭐", "🎯", "🥊", "🏓", "🎾", "⚽", "🏀", "🏐",
+    "🏸", "🥋", "🪢", "👟", "🥇", "🏆", "💧", "🌿", "🌞", "🌙", "❤️", "🧠", "🦶", "🛹", "⛸️", "🏂", "🚣", "🤾", "🍎", "🎵"];
+  const isCountUnit = (u) => /^(rép|reps?)/i.test(u); // unité « répétitions » : le compteur 👆 est proposé
 
   /* ---------- Stockage ---------- */
   function load() {
@@ -25,10 +37,10 @@
   }
 
   function applyTheme() {
-    const t = state.settings.theme;
+    const th = state.settings.theme;
     const root = document.documentElement;
-    if (t === "light" || t === "dark") root.dataset.theme = t; else delete root.dataset.theme;
-    const dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (th === "light" || th === "dark") root.dataset.theme = th; else delete root.dataset.theme;
+    const dark = th === "dark" || (th !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
     document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#121212" : "#58cc02");
   }
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
@@ -46,6 +58,7 @@
     try { localStorage.setItem(BACKUP_KEY, JSON.stringify(list)); } catch (e) { /* stockage plein */ }
   }
 
+  I.applyDOM(document);
   let state = load();
   let today = L.dateKey(new Date());
   let viewKey = today;                 // jour affiché / modifié
@@ -59,18 +72,25 @@
   /* ---------- Utilitaires ---------- */
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("fr-FR");
-  const longDate = (key) => L.parseKey(key).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-  const plural = (n, one, many) => (n > 1 ? many : one);
+  const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString(I.locale);
+  const longDate = (key) => L.parseKey(key).toLocaleDateString(I.locale, { weekday: "long", day: "numeric", month: "long" });
+  const shortDate = (key) => L.parseKey(key).toLocaleDateString(I.locale, { day: "numeric", month: "short" });
 
-  let toastTimer;
-  function toast(msg) {
-    const t = $("toast");
-    t.textContent = msg;
-    t.classList.add("show");
+  let toastTimer, toastUndo = null;
+  function toast(msg, undo) {
+    $("toastMsg").textContent = msg;
+    toastUndo = undo || null;
+    $("toastUndo").hidden = !undo;
+    $("toast").classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
+    toastTimer = setTimeout(() => $("toast").classList.remove("show"), undo ? 5000 : 2800);
   }
+  $("toastUndo").addEventListener("click", () => {
+    const f = toastUndo;
+    toastUndo = null;
+    $("toast").classList.remove("show");
+    if (f) f();
+  });
 
   /* ---------- Confettis ---------- */
   function confetti(count) {
@@ -113,12 +133,12 @@
   function renderHeader() {
     const n = sim.streak;
     $("streakNum").textContent = n;
-    $("streakLabel").textContent = plural(n, "jour de suite", "jours de suite");
+    $("streakLabel").textContent = tn(n, "jour de suite", "jours de suite");
     $("streakFlame").classList.toggle("lit", n > 0 || L.dayStatus(state, today) === "done");
     const sh = $("shields");
     sh.textContent = "❄️ " + sim.freezes + "/" + L.MAX_FREEZES;
-    sh.setAttribute("aria-label", `${sim.freezes} bouclier${plural(sim.freezes, "", "s")} de série sur ${L.MAX_FREEZES}`);
-    sh.title = `Bouclier : sauve ta série un jour manqué. +1 tous les ${L.FREEZE_EVERY} jours de suite (max ${L.MAX_FREEZES}).`;
+    sh.setAttribute("aria-label", tn(sim.freezes, "{n} bouclier de série sur {max}", "{n} boucliers de série sur {max}", { n: sim.freezes, max: L.MAX_FREEZES }));
+    sh.title = t("Bouclier : sauve ta série un jour manqué. +1 tous les {every} jours de suite (max {max}).", { every: L.FREEZE_EVERY, max: L.MAX_FREEZES });
   }
 
   function renderBanner() {
@@ -127,15 +147,16 @@
     const left = L.goalsFor(state, today).filter((g) => !L.isGoalDone(state, today, g)).length;
     if ((st === "none" || st === "partial") && sim.streak > 0 && new Date().getHours() >= 17) {
       b.hidden = false;
-      b.textContent = `🔥 Ta série de ${sim.streak} ${plural(sim.streak, "jour", "jours")} est en danger ! Encore ${left} objectif${plural(left, "", "s")} aujourd'hui.` +
-        (sim.freezes > 0 ? " Un bouclier ❄️ la protégera si tu manques." : "");
+      b.textContent = t("🔥 Ta série de {n} {days} est en danger ! Encore {left} {goals} aujourd'hui.", {
+        n: sim.streak, days: tn(sim.streak, "jour", "jours"), left, goals: tn(left, "objectif", "objectifs"),
+      }) + (sim.freezes > 0 ? " " + t("Un bouclier ❄️ la protégera si tu manques.") : "");
     } else b.hidden = true;
   }
 
   function dayButton(key, status, extra) {
     const d = L.parseKey(key);
     const cls = ["day", "status-" + status, key === today ? "today" : "", key === viewKey ? "selected" : "", extra || ""].join(" ");
-    const label = `${longDate(key)} : ${STATUS_LABEL[status]}`;
+    const label = `${longDate(key)} : ${t(STATUS_LABEL[status])}`;
     return { cls, label, d };
   }
 
@@ -150,9 +171,9 @@
     const planned = L.goalsFor(state, today);
     const doneToday = planned.filter((g) => L.isGoalDone(state, today, g)).length;
     $("stats").innerHTML =
-      `<div class="stat"><b>${doneToday}/${planned.length}</b><span>aujourd'hui</span></div>` +
-      `<div class="stat"><b>${sim.best}</b><span>record 🏆</span></div>` +
-      `<div class="stat"><b>${sim.total}</b><span>jours validés</span></div>`;
+      `<div class="stat"><b>${doneToday}/${planned.length}</b><span>${t("aujourd'hui")}</span></div>` +
+      `<div class="stat"><b>${sim.best}</b><span>${t("record 🏆")}</span></div>` +
+      `<div class="stat"><b>${sim.total}</b><span>${t("jours validés")}</span></div>`;
 
     // Progression : niveau (XP) + défi de la semaine, dans une seule carte repliable
     const xp = L.xpInfo(state, today);
@@ -161,42 +182,51 @@
     $("progress").innerHTML = `
       <details class="card progress" ${ui.progressOpen ? "open" : ""}>
         <summary>
-          <span class="prog-lvl">⭐ Niveau ${xp.level}</span>
+          <span class="prog-lvl">⭐ ${t("Niveau {n}", { n: xp.level })}</span>
           <span class="mini-bar" aria-hidden="true"><i style="width:${(xp.into / xp.need) * 100}%"></i></span>
           ${chShort}
         </summary>
         <div class="progress-body">
-          <div class="card-sub">${xp.into} / ${xp.need} XP avant le niveau ${xp.level + 1}</div>
-          <div class="bar green" role="progressbar" aria-label="Progression vers le niveau ${xp.level + 1}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
+          <div class="card-sub">${t("{into} / {need} XP avant le niveau {next}", { into: xp.into, need: xp.need, next: xp.level + 1 })}</div>
+          <div class="bar green" role="progressbar" aria-label="${esc(t("Progression vers le niveau {next}", { next: xp.level + 1 }))}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
           ${ch ? `
-          <b>🎯 Défi de la semaine ${ch.done ? "✅" : ""}</b>
+          <b>🎯 ${t("Défi de la semaine")} ${ch.done ? "✅" : ""}</b>
           <div class="card-sub">${esc(ch.title)} · ${ch.current}/${ch.target} · +50 XP</div>
-          <div class="bar" role="progressbar" aria-label="Défi de la semaine" aria-valuemin="0" aria-valuemax="${ch.target}" aria-valuenow="${Math.min(ch.current, ch.target)}"><i style="width:${Math.min(100, (ch.current / ch.target) * 100)}%"></i></div>` : ""}
+          <div class="bar" role="progressbar" aria-label="${esc(t("Défi de la semaine"))}" aria-valuemin="0" aria-valuemax="${ch.target}" aria-valuenow="${Math.min(ch.current, ch.target)}"><i style="width:${Math.min(100, (ch.current / ch.target) * 100)}%"></i></div>` : ""}
         </div>
       </details>`;
 
     // Le lundi : rappel du récap
     $("recapNudge").innerHTML = L.weekday(today) === 0 && viewKey === today
-      ? `<div class="card"><b>📋 Ton récap de la semaine est prêt</b> <button class="btn btn-link" data-goto="stats">Voir</button></div>` : "";
+      ? `<div class="card"><b>${t("📋 Ton récap de la semaine est prêt")}</b> <button class="btn btn-link" data-goto="stats">${t("Voir")}</button></div>` : "";
 
     // Suggestions d'objectifs évolutifs (repliées par défaut s'il y en a plusieurs)
     const sugg = viewKey !== today ? [] : L.suggestions(state, today);
     const suggOpen = ui.suggestOpen === null ? sugg.length === 1 : ui.suggestOpen;
     $("suggestions").innerHTML = sugg.length ? `
       <details class="card suggest" ${suggOpen ? "open" : ""}>
-        <summary>🎯 Prêt pour plus ? <span class="sum-count">${sugg.length} ${plural(sugg.length, "objectif à relever", "objectifs à relever")}</span></summary>
-        <div class="hint">7 jours réussis d'affilée : tu peux relever ${sugg.length > 1 ? "ces objectifs" : "cet objectif"}.</div>
+        <summary>🎯 ${t("Prêt pour plus ?")} <span class="sum-count">${sugg.length} ${tn(sugg.length, "objectif à relever", "objectifs à relever")}</span></summary>
+        <div class="hint">${t("7 jours réussis d'affilée : tu peux relever {these}.", { these: sugg.length > 1 ? t("ces objectifs") : t("cet objectif") })}</div>
         ${sugg.map((x) => `
         <div class="sug-row" data-sid="${esc(x.goalId)}">
           <span>${esc(x.emoji)} ${esc(x.name)} : ${fmt(x.from)} → <b>${fmt(x.to)} ${esc(x.unit)}</b></span>
-          <button class="btn btn-primary small" data-sact="accept" aria-label="Relever ${esc(x.name)} à ${fmt(x.to)} ${esc(x.unit)}">Relever</button>
-          <button class="btn btn-ghost small" data-sact="later" aria-label="Plus tard pour ${esc(x.name)}">✕</button>
+          <button class="btn btn-primary small" data-sact="accept" aria-label="${esc(t("Relever {name} à {n} {unit}", { name: x.name, n: fmt(x.to), unit: x.unit }))}">${t("Relever")}</button>
+          <button class="btn btn-ghost small" data-sact="later" aria-label="${esc(t("Plus tard pour {name}", { name: x.name }))}">✕</button>
         </div>`).join("")}
       </details>` : "";
 
     // Titre du jour affiché
-    $("dayTitle").textContent = viewKey === today ? "Aujourd'hui · " + longDate(today) : longDate(viewKey);
+    $("dayTitle").textContent = viewKey === today ? t("Aujourd'hui") + " · " + longDate(today) : longDate(viewKey);
     $("backToday").hidden = viewKey === today;
+
+    // Pause en cours ?
+    const pause = L.pauseOn(state, viewKey);
+    $("pauseMsg").hidden = !pause;
+    if (pause) {
+      $("pauseMsg").innerHTML = `<b>⏸ ${t("En pause")} · ${pause.kind === "blessure" ? "🩹 " + t("Blessure") : "🏖️ " + t("Vacances")}</b>
+        <div class="card-sub">${t("Ta série est protégée : rien n'est attendu pendant ces jours.")}</div>
+        ${viewKey === today ? `<button class="btn btn-secondary small" data-resume="1">${t("▶ Reprendre aujourd'hui")}</button>` : ""}`;
+    }
 
     // Objectifs quotidiens
     const goals = L.goalsFor(state, viewKey);
@@ -209,43 +239,51 @@
     // Objectifs hebdomadaires
     const weekly = L.weeklyGoals(state, viewKey);
     $("weekly").innerHTML = weekly.length
-      ? `<h3 class="sub-title">Objectifs de la semaine</h3><div class="goals">${weekly.map((g) => cardHTML(g, viewKey, true)).join("")}</div>`
+      ? `<h3 class="sub-title">${t("Objectifs de la semaine")}</h3><div class="goals">${weekly.map((g) => cardHTML(g, viewKey, true)).join("")}</div>`
       : "";
   }
 
   function renderNotes() {
     const n = L.getNote(state, viewKey);
-    $("notes").innerHTML = `<h3 class="sub-title">📝 Ressenti du jour</h3>
+    $("notes").innerHTML = `<h3 class="sub-title">${t("📝 Ressenti du jour")}</h3>
       <div class="card">
-        <div class="moods" role="group" aria-label="Ressenti">${MOODS.map((m, i) => `<button type="button" data-mood="${i + 1}" aria-pressed="${n.mood === i + 1}" aria-label="${MOOD_LABELS[i]}">${m}</button>`).join("")}</div>
-        <label class="hint" for="noteText">Note (facultative)</label>
+        <div class="moods" role="group" aria-label="${esc(t("Ressenti"))}">${MOODS.map((m, i) => `<button type="button" data-mood="${i + 1}" aria-pressed="${n.mood === i + 1}" aria-label="${esc(t(MOOD_LABELS[i]))}">${m}</button>`).join("")}</div>
+        <label class="hint" for="noteText">${t("Note (facultative)")}</label>
         <textarea id="noteText" rows="2" maxlength="280">${esc(n.text || "")}</textarea>
       </div>`;
   }
 
   function cardHTML(g, key, weekly) {
+    const c = L.cfg(g, key);
     const target = L.targetOn(g, key);
+    const step = L.stepFor(g, key);
     const dayV = L.getValue(state, key, g.id);
     const v = weekly ? L.weekValue(state, key, g.id) : dayV;
     const done = v >= target;
     const pct = Math.min(100, (v / target) * 100);
-    const sub = weekly
-      ? `${fmt(v)} / ${fmt(target)} ${esc(g.unit)} cette semaine · ce jour : ${fmt(dayV)}`
+    const bySets = !weekly && c.sets;
+    let sub = weekly
+      ? t("{v} / {target} {unit} cette semaine · ce jour : {day}", { v: fmt(v), target: fmt(target), unit: esc(g.unit), day: fmt(dayV) })
       : `${fmt(v)} / ${fmt(target)} ${esc(g.unit)}`;
+    if (bySets) sub += " · " + t("{done}/{total} séries", { done: Math.min(c.sets, Math.floor(v / c.reps)), total: c.sets });
+    const pi = !weekly && key === today ? L.programInfo(g, today) : null;
+    const progTag = pi ? `<span class="tag">${pi.finished ? t("🎓 programme terminé") : t("semaine {w}/{n}", { w: pi.week, n: pi.weeks })}</span>` : "";
+    const plusLabel = bySets ? t("+1 série ({n})", { n: fmt(step) }) : `+${fmt(step)} ${esc(g.unit)}`;
+    const session = g.unit === "s" || isCountUnit(g.unit);
     return `
     <article class="card ${done ? "done" : ""}" data-id="${esc(g.id)}">
       <div class="card-head">
         <div class="card-emoji" aria-hidden="true">${esc(g.emoji)}</div>
-        <div class="card-title">${esc(g.name)}<div class="card-sub">${sub}</div></div>
-        ${done ? `<div class="card-check" role="img" aria-label="objectif atteint">✅</div>` : ""}
+        <div class="card-title">${esc(g.name)} ${progTag}<div class="card-sub">${sub}</div></div>
+        ${done ? `<div class="card-check" role="img" aria-label="${esc(t("objectif atteint"))}">✅</div>` : ""}
       </div>
       <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${Math.min(v, target)}"><i style="width:${pct}%"></i></div>
       <div class="actions">
-        <button class="btn btn-ghost" data-act="minus" aria-label="Retirer ${fmt(g.step)} ${esc(g.unit)} à ${esc(g.name)}">−${fmt(g.step)}</button>
-        <button class="btn btn-orange" data-act="plus" aria-label="Ajouter ${fmt(g.step)} ${esc(g.unit)} à ${esc(g.name)}">+${fmt(g.step)} ${esc(g.unit)}</button>
-        <button class="btn btn-secondary icon" data-act="custom" aria-label="Saisir une valeur pour ${esc(g.name)}">✎</button>
-        ${g.unit === "s" || /^rép/i.test(g.unit) ? `<button class="btn btn-secondary icon" data-act="session" aria-label="${g.unit === "s" ? "Chronomètre" : "Compteur"} pour ${esc(g.name)}">${g.unit === "s" ? "⏱" : "👆"}</button>` : ""}
-        ${!weekly && !done ? `<button class="btn btn-primary" data-act="finish">Fait !</button>` : ""}
+        <button class="btn btn-ghost" data-act="minus" aria-label="${esc(t("Retirer {n} {unit} à {name}", { n: fmt(step), unit: g.unit, name: g.name }))}">−${fmt(step)}</button>
+        <button class="btn btn-orange" data-act="plus" aria-label="${esc(t("Ajouter {n} {unit} à {name}", { n: fmt(step), unit: g.unit, name: g.name }))}">${plusLabel}</button>
+        <button class="btn btn-secondary icon" data-act="custom" aria-label="${esc(t("Saisir une valeur pour {name}", { name: g.name }))}">✎</button>
+        ${session ? `<button class="btn btn-secondary icon" data-act="session" aria-label="${esc(t(g.unit === "s" ? "Chronomètre pour {name}" : "Compteur pour {name}", { name: g.name }))}">${g.unit === "s" ? "⏱" : "👆"}</button>` : ""}
+        ${!weekly && !done ? `<button class="btn btn-primary" data-act="finish">${t("Fait !")}</button>` : ""}
       </div>
     </article>`;
   }
@@ -253,9 +291,9 @@
   /* ----- Calendrier ----- */
   function renderCalendar() {
     const first = new Date(cal.y, cal.m, 1);
-    $("calTitle").textContent = first.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-    const t = L.parseKey(today);
-    $("calNext").disabled = cal.y === t.getFullYear() && cal.m === t.getMonth();
+    $("calTitle").textContent = first.toLocaleDateString(I.locale, { month: "long", year: "numeric" });
+    const td = L.parseKey(today);
+    $("calNext").disabled = cal.y === td.getFullYear() && cal.m === td.getMonth();
     const head = DAY_LETTERS.map((l) => `<div class="wd" aria-hidden="true">${l}</div>`).join("");
     const cells = L.monthGrid(state, cal.y, cal.m, today).flat().map((c) => {
       const { cls, label, d } = dayButton(c.key, c.status, c.inMonth ? "" : "out");
@@ -267,38 +305,38 @@
   /* ----- Stats ----- */
   function chartSVG(totals, name) {
     const W = 320, H = 104, top = 14, bottom = 16, n = totals.length;
-    const max = Math.max(1, ...totals.map((t) => t.value));
+    const max = Math.max(1, ...totals.map((x) => x.value));
     const bw = W / n;
-    const bars = totals.map((t, i) => {
-      const h = (t.value / max) * (H - top - bottom);
-      const x = i * bw + 6, w = bw - 12, y = H - bottom - h;
-      return `<rect class="${i === n - 1 ? "last" : ""}" x="${x}" y="${y}" width="${w}" height="${Math.max(h, t.value > 0 ? 2 : 0)}" rx="4"/>` +
-        (t.value > 0 ? `<text x="${x + w / 2}" y="${y - 3}" text-anchor="middle">${fmt(t.value)}</text>` : "");
+    const bars = totals.map((x, i) => {
+      const h = (x.value / max) * (H - top - bottom);
+      const px = i * bw + 6, w = bw - 12, y = H - bottom - h;
+      return `<rect class="${i === n - 1 ? "last" : ""}" x="${px}" y="${y}" width="${w}" height="${Math.max(h, x.value > 0 ? 2 : 0)}" rx="4"/>` +
+        (x.value > 0 ? `<text x="${px + w / 2}" y="${y - 3}" text-anchor="middle">${fmt(x.value)}</text>` : "");
     }).join("");
-    const summary = `${name}, total par semaine sur ${n} semaines : ${totals.map((t) => fmt(t.value)).join(", ")}`;
+    const summary = t("{name}, total par semaine sur {n} semaines : {list}", { name, n, list: totals.map((x) => fmt(x.value)).join(", ") });
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(summary)}">${bars}
-      <text x="6" y="${H - 3}">il y a ${n - 1} sem.</text><text x="${W - 6}" y="${H - 3}" text-anchor="end">cette semaine</text></svg>`;
+      <text x="6" y="${H - 3}">${t("il y a {n} sem.", { n: n - 1 })}</text><text x="${W - 6}" y="${H - 3}" text-anchor="end">${t("cette semaine")}</text></svg>`;
   }
 
   function renderStatsTab() {
     $("statsBig").innerHTML =
-      `<div class="stat"><b>${sim.streak}</b><span>série en cours 🔥</span></div>` +
-      `<div class="stat"><b>${sim.best}</b><span>record 🏆</span></div>` +
-      `<div class="stat"><b>${sim.total}</b><span>jours validés</span></div>`;
+      `<div class="stat"><b>${sim.streak}</b><span>${t("série en cours 🔥")}</span></div>` +
+      `<div class="stat"><b>${sim.best}</b><span>${t("record 🏆")}</span></div>` +
+      `<div class="stat"><b>${sim.total}</b><span>${t("jours validés")}</span></div>`;
     const xp = L.xpInfo(state, today);
     $("levelCard").innerHTML = `<div class="card">
-      <b>⭐ Niveau ${xp.level}</b> <span class="card-sub">· ${xp.xp} XP au total</span>
-      <div class="bar green" role="progressbar" aria-label="Progression vers le niveau ${xp.level + 1}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
-      <div class="card-sub">+10 XP par objectif, +20 par journée validée, +50 par défi ou objectif hebdo réussi</div></div>`;
+      <b>⭐ ${t("Niveau {n}", { n: xp.level })}</b> <span class="card-sub">· ${t("{n} XP au total", { n: xp.xp })}</span>
+      <div class="bar green" role="progressbar" aria-label="${esc(t("Progression vers le niveau {next}", { next: xp.level + 1 }))}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
+      <div class="card-sub">${t("+10 XP par objectif, +20 par journée validée, +50 par défi ou objectif hebdo réussi")}</div></div>`;
     renderRecap();
     $("charts").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
       const total = L.totalValue(state, g.id);
       const weeks = L.weeklyTotals(state, g.id, today, 8);
       return `<article class="card">
-        <div class="chart-total"><b>${esc(g.emoji)} ${esc(g.name)}</b><span>Total : ${fmt(total)} ${esc(g.unit)}</span></div>
+        <div class="chart-total"><b>${esc(g.emoji)} ${esc(g.name)}</b><span>${t("Total : {v} {unit}", { v: fmt(total), unit: esc(g.unit) })}</span></div>
         ${chartSVG(weeks, g.name)}
       </article>`;
-    }).join("") || `<p class="rest-msg">Aucun exercice pour le moment.</p>`;
+    }).join("") || `<p class="rest-msg">${t("Aucun exercice pour le moment.")}</p>`;
   }
 
   function delta(d, unit) {
@@ -307,16 +345,15 @@
   }
   function renderRecap() {
     const r = L.recap(state, today);
-    const short = (k) => L.parseKey(k).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
     const empty = r.current.done === 0 && r.current.goals.every((g) => g.value === 0);
     const rows = r.current.goals.map((g) => {
       const prev = (r.previous.goals.find((x) => x.id === g.id) || { value: 0 }).value;
       return `<div class="recap-row"><span>${esc(g.emoji)} ${esc(g.name)} : ${fmt(g.value)} ${esc(g.unit)}</span>${delta(g.value - prev, g.unit)}</div>`;
     }).join("");
     $("recap").innerHTML = `<div class="card">
-      <div class="card-sub">Du ${short(r.current.start)} au ${short(r.current.end)}, comparé à la semaine d'avant</div>
-      ${empty ? `<p class="hint">Rien d'enregistré la semaine dernière.</p>` : `
-      <div class="recap-row"><b>Jours validés : ${r.current.done}/${r.current.planned}</b>${delta(r.current.done - r.previous.done, "")}</div>${rows}`}
+      <div class="card-sub">${t("Du {a} au {b}, comparé à la semaine d'avant", { a: shortDate(r.current.start), b: shortDate(r.current.end) })}</div>
+      ${empty ? `<p class="hint">${t("Rien d'enregistré la semaine dernière.")}</p>` : `
+      <div class="recap-row"><b>${t("Jours validés : {a}/{b}", { a: r.current.done, b: r.current.planned })}</b>${delta(r.current.done - r.previous.done, "")}</div>${rows}`}
     </div>`;
   }
 
@@ -327,7 +364,7 @@
       <div class="badge ${b.unlocked ? "on" : ""}">
         <div class="be" aria-hidden="true">${esc(b.emoji)}</div>
         <b>${esc(b.title)}</b>
-        <span>${b.unlocked ? "Débloqué ✅" : "Verrouillé 🔒"} · ${esc(b.desc)}</span>
+        <span>${b.unlocked ? t("Débloqué ✅") : t("Verrouillé 🔒")} · ${esc(b.desc)}</span>
         ${b.unlocked ? "" : `<div class="mini" aria-hidden="true"><i style="width:${(b.current / b.goal) * 100}%"></i></div><span>${fmt(b.current)} / ${fmt(b.goal)}</span>`}
       </div>`).join("");
   }
@@ -335,7 +372,7 @@
   /* ---------- Navigation ---------- */
   function showTab(name) {
     tab = name;
-    ["today", "calendar", "stats", "badges"].forEach((t) => { $("tab-" + t).hidden = t !== name; });
+    ["today", "calendar", "stats", "badges"].forEach((id) => { $("tab-" + id).hidden = id !== name; });
     document.querySelectorAll(".nav button").forEach((b) => {
       const on = b.dataset.tab === name;
       b.classList.toggle("on", on);
@@ -376,7 +413,37 @@
     if (e.target.id === "noteText") { L.setNote(state, viewKey, { text: e.target.value }); save(); }
   });
 
-  /* ---------- Saisies & célébrations ---------- */
+  $("pauseMsg").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-resume]")) return;
+    L.endPause(state, today);
+    save(); render();
+    toast(t("▶ C'est reparti ! Pause terminée."));
+  });
+
+  /* ---------- Paliers de série (écran de célébration) ---------- */
+  (function buildSparks() {
+    const box = document.createElement("div");
+    box.className = "ms-sparks";
+    box.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 14; i++) {
+      const s = document.createElement("i");
+      s.style.setProperty("--a", (i * 360) / 14 + "deg");
+      s.style.setProperty("--d", 90 + (i % 3) * 25 + "px");
+      s.style.setProperty("--c", ["#ffc800", "#ff9600", "#58cc02", "#1cb0f6", "#ff4b4b"][i % 5]);
+      box.appendChild(s);
+    }
+    $("milestone").prepend(box);
+  })();
+  function showMilestone(ms) {
+    $("msNum").textContent = ms.days;
+    $("msTitle").textContent = `${ms.emoji} ${ms.title}`;
+    $("msSub").textContent = t("{n} jours de suite", { n: ms.days }) + " 🔥";
+    const d = $("milestone");
+    if (!d.open) d.showModal();
+  }
+  $("msClose").addEventListener("click", () => $("milestone").close());
+
+  /* ---------- Saisies, célébrations et annulation ---------- */
   function snapshot() {
     const k = viewKey;
     return {
@@ -386,24 +453,39 @@
     };
   }
 
-  function change(mutate) {
+  /** Applique une modification des valeurs du jour affiché, célèbre si besoin, et propose « Annuler ». */
+  function change(mutate, label) {
+    const key = viewKey;
+    const prevJSON = JSON.stringify(state.logs[key] || null);
     const before = snapshot();
+    const streakBefore = sim.streak, levelBefore = L.xpInfo(state, today).level;
     mutate();
+    if (JSON.stringify(state.logs[key] || null) === prevJSON) return; // rien n'a changé (saisie annulée)
     save();
     render();
     const after = snapshot();
+    const undo = () => {
+      const prev = JSON.parse(prevJSON);
+      if (prev) state.logs[key] = prev; else delete state.logs[key];
+      save(); render();
+      toast(t("↩ Modification annulée"));
+    };
     const byId = (id) => state.goals.find((g) => g.id === id);
+    let msg = label || t("Enregistré");
+    const g = [...after.goals].find((id) => !before.goals.has(id));
+    const w = [...after.weekly].find((id) => !before.weekly.has(id));
     if (after.day && !before.day) {
       confetti(160);
-      toast(viewKey === today
-        ? `🔥 Journée validée ! ${sim.streak} ${plural(sim.streak, "jour", "jours")} de suite`
-        : `🔥 Journée du ${longDate(viewKey)} validée !`);
-      return;
-    }
-    const g = [...after.goals].find((id) => !before.goals.has(id));
-    if (g) { confetti(60); toast(`✅ ${byId(g).name} : objectif atteint !`); return; }
-    const w = [...after.weekly].find((id) => !before.weekly.has(id));
-    if (w) { confetti(120); toast(`📅 ${byId(w).name} : objectif de la semaine atteint !`); }
+      msg = viewKey === today
+        ? t("🔥 Journée validée ! {n} {days} de suite", { n: sim.streak, days: tn(sim.streak, "jour", "jours") })
+        : t("🔥 Journée du {date} validée !", { date: longDate(viewKey) });
+    } else if (g) { confetti(60); msg = t("✅ {name} : objectif atteint !", { name: byId(g).name }); }
+    else if (w) { confetti(120); msg = t("📅 {name} : objectif de la semaine atteint !", { name: byId(w).name }); }
+    const lv = L.xpInfo(state, today).level;
+    if (lv > levelBefore) msg += " · ⭐ " + t("Niveau {n}", { n: lv });
+    toast(msg, undo);
+    const ms = L.milestoneCrossed(streakBefore, sim.streak);
+    if (ms) showMilestone(ms);
   }
 
   $("goals").addEventListener("click", onCard);
@@ -415,30 +497,35 @@
     const act = btn.dataset.act;
     if (act === "session") { openSession(g); return; }
     const key = viewKey;
+    const step = L.stepFor(g, key);
+    let label = "";
+    if (act === "plus") label = `+${fmt(step)} ${g.unit} · ${g.name}`;
+    else if (act === "minus") label = `−${fmt(step)} ${g.unit} · ${g.name}`;
+    else label = g.name;
     change(() => {
-      if (act === "plus") L.addValue(state, key, g.id, g.step);
-      else if (act === "minus") L.addValue(state, key, g.id, -g.step);
+      if (act === "plus") L.addValue(state, key, g.id, step);
+      else if (act === "minus") L.addValue(state, key, g.id, -step);
       else if (act === "finish") L.setValue(state, key, g.id, Math.max(L.targetOn(g, key), L.getValue(state, key, g.id)));
       else if (act === "custom") {
-        const input = prompt(`${g.name} ce jour (${g.unit}) :`, String(L.getValue(state, key, g.id)));
+        const input = prompt(t("{name} ce jour ({unit}) :", { name: g.name, unit: g.unit }), String(L.getValue(state, key, g.id)));
         const val = parseFloat(String(input).replace(",", "."));
         if (input !== null && isFinite(val)) L.setValue(state, key, g.id, val);
       }
-    });
+    }, label);
   }
 
   $("finishAll").addEventListener("click", () => {
     const key = viewKey;
     change(() => {
       L.goalsFor(state, key).forEach((g) => L.setValue(state, key, g.id, Math.max(L.targetOn(g, key), L.getValue(state, key, g.id))));
-    });
+    }, t("✅ Tout validé"));
   });
 
   $("suggestions").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-sact]");
     if (!btn) return;
     const id = btn.closest("[data-sid]").dataset.sid;
-    if (btn.dataset.sact === "accept") { L.acceptSuggestion(state, id, today); toast("💪 Nouvel objectif activé à partir d'aujourd'hui !"); }
+    if (btn.dataset.sact === "accept") { L.acceptSuggestion(state, id, today); toast(t("💪 Nouvel objectif activé à partir d'aujourd'hui !")); }
     else L.dismissSuggestion(state, id, today);
     save(); render();
   });
@@ -470,6 +557,9 @@
     $("sessTitle").textContent = `${g.emoji} ${g.name}`;
     $("sessChrono").hidden = sess.mode !== "chrono";
     $("sessCount").hidden = sess.mode !== "count";
+    const c = L.cfg(g, viewKey);
+    $("sessHint").textContent = c.sets ? t("Une série = {n} répétitions", { n: c.reps }) : "";
+    $("sessHint").hidden = !c.sets;
     updateSession();
     $("session").showModal();
     sess.timer = setInterval(updateSession, 250);
@@ -480,13 +570,13 @@
     if (!g) return;
     $("chronoDisplay").textContent = clock(chronoMs());
     $("countDisplay").textContent = sess.count;
-    $("chronoToggle").textContent = sess.chrono.running ? "⏸ Pause" : sess.chrono.acc > 0 ? "▶ Reprendre" : "▶ Démarrer";
+    $("chronoToggle").textContent = sess.chrono.running ? t("⏸ Pause") : sess.chrono.acc > 0 ? t("▶ Reprendre") : t("▶ Démarrer");
     const amount = sess.mode === "chrono" ? Math.round(chronoMs() / 1000) : sess.count;
     $("sessAdd").disabled = amount <= 0;
-    $("sessAdd").textContent = amount > 0 ? `Ajouter ${amount} ${g.unit} au total` : "Ajouter au total";
+    $("sessAdd").textContent = amount > 0 ? t("Ajouter {n} {unit} au total", { n: amount, unit: g.unit }) : t("Ajouter au total");
     if (sess.restEnd) {
       const left = sess.restEnd - Date.now();
-      if (left <= 0) { sess.restEnd = 0; $("restDisplay").textContent = "Repos terminé ✅"; beep(); }
+      if (left <= 0) { sess.restEnd = 0; $("restDisplay").textContent = t("Repos terminé ✅"); beep(); }
       else $("restDisplay").textContent = clock(left + 999);
     }
   }
@@ -512,7 +602,7 @@
     if (!g || amount <= 0) return;
     const key = viewKey;
     $("session").close();
-    change(() => L.addValue(state, key, g.id, amount));
+    change(() => L.addValue(state, key, g.id, amount), `+${fmt(amount)} ${g.unit} · ${g.name}`);
   });
   $("session").addEventListener("close", () => { clearInterval(sess.timer); sess.timer = null; sess.restEnd = 0; });
 
@@ -521,48 +611,119 @@
   $("openSettings").addEventListener("click", () => { renderSettings(); dlg.showModal(); });
   dlg.addEventListener("close", render);
 
-  function renderSettings() {
-    $("goalList").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
-      const c = L.cfg(g, today);
-      const weekly = g.mode === "weekly";
-      return `
+  function goalEditHTML(g) {
+    const c = L.cfg(g, today);
+    const weekly = g.mode === "weekly";
+    const pi = L.programInfo(g, today);
+    const bd = c.byDay || {};
+    const tag = pi ? `<div class="program-tag" data-prog>🎯 ${pi.finished ? t("Programme terminé 🎉")
+      : t("{name} · semaine {w}/{n}", { name: t(pi.name), w: pi.week, n: pi.weeks })} <span class="hint">${t("Modifier l'objectif quitte le programme.")}</span></div>` : "";
+    return `
       <div class="goal-edit" data-id="${esc(g.id)}">
+        ${tag}
         <div class="grid">
-          <label>Icône<input data-f="emoji" value="${esc(g.emoji)}" maxlength="4"></label>
-          <label>Nom ${weekly ? '<span class="tag">· hebdomadaire</span>' : ""}<input data-f="name" value="${esc(g.name)}" maxlength="40"></label>
+          <div class="field"><span class="lbl">${t("Icône")}</span><button type="button" class="emoji-btn" data-pick="1" aria-label="${esc(t("Changer l'icône"))}">${esc(g.emoji)}</button></div>
+          <label>${t("Nom")} ${weekly ? `<span class="tag">· ${t("hebdomadaire")}</span>` : ""}<input data-f="name" value="${esc(g.name)}" maxlength="40"></label>
         </div>
         <div class="grid3">
-          <label>${weekly ? "Objectif / semaine" : "Objectif / jour"}<input data-f="target" type="number" inputmode="decimal" min="0.1" step="any" value="${c.target}"></label>
-          <label>Unité<input data-f="unit" value="${esc(g.unit)}" maxlength="10"></label>
-          <label>Pas du bouton +<input data-f="step" type="number" inputmode="decimal" min="0.1" step="any" value="${g.step}"></label>
+          <label>${weekly ? t("Objectif / semaine") : t("Objectif / jour")}<input data-f="target" type="number" inputmode="decimal" min="0.1" step="any" value="${c.target}" ${c.sets ? "readonly" : ""}></label>
+          <label>${t("Unité")}<input data-f="unit" value="${esc(g.unit)}" maxlength="10"></label>
+          <label>${t("Pas du bouton +")}<input data-f="step" type="number" inputmode="decimal" min="0.1" step="any" value="${g.step}" ${c.sets ? "readonly" : ""}></label>
         </div>
-        ${weekly ? "" : `<div class="hint">Jours prévus</div>
-        <div class="days">${DAY_LETTERS.map((l, i) => `<button type="button" data-day="${i}" aria-pressed="${c.days.includes(i)}" class="${c.days.includes(i) ? "on" : ""}">${l}</button>`).join("")}</div>`}
-        <p class="hint">Un changement d'objectif ou de jours s'applique à partir d'aujourd'hui : ton historique reste intact.</p>
-        <button type="button" class="btn btn-ghost" data-del="1">Supprimer cet exercice</button>
+        ${weekly ? "" : `
+        <label class="check"><input type="checkbox" data-f="setsOn" ${c.sets ? "checked" : ""}><span>${t("Séries × répétitions")}</span></label>
+        ${c.sets ? `<div class="grid"><label>${t("Séries")}<input data-f="sets" type="number" inputmode="numeric" min="1" max="20" step="1" value="${c.sets}"></label>
+          <label>${t("Répétitions")}<input data-f="reps" type="number" inputmode="numeric" min="1" step="1" value="${c.reps}"></label></div>` : ""}
+        <div class="hint">${t("Jours prévus")}</div>
+        <div class="days">${DAY_LETTERS.map((l, i) => `<button type="button" data-day="${i}" aria-label="${esc(dayName(i, "long"))}" aria-pressed="${c.days.includes(i)}" class="${c.days.includes(i) ? "on" : ""}">${l}</button>`).join("")}</div>
+        ${c.sets ? "" : `<details class="byday" ${Object.keys(bd).length ? "open" : ""}>
+          <summary>${t("Cible différente selon le jour")}</summary>
+          <p class="hint">${t("Laisse vide pour garder l'objectif habituel ({n} {unit}).", { n: fmt(c.target), unit: esc(g.unit) })}</p>
+          <div class="bd-grid">${DAY_LETTERS.map((l, i) => `<label><span>${esc(dayName(i))}</span><input data-bd="${i}" type="number" inputmode="decimal" min="0.1" step="any" value="${bd[i] || ""}" placeholder="${c.target}" ${c.days.includes(i) ? "" : "disabled"}></label>`).join("")}</div>
+        </details>`}`}
+        <p class="hint">${t("Un changement d'objectif ou de jours s'applique à partir d'aujourd'hui : ton historique reste intact.")}</p>
+        <button type="button" class="btn btn-ghost" data-del="1">${t("Supprimer cet exercice")}</button>
       </div>`;
-    }).join("");
+  }
+  function renderGoalList() {
+    $("goalList").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map(goalEditHTML).join("");
+  }
 
+  function pauseLabel(p) {
+    return (p.kind === "blessure" ? "🩹 " + t("Blessure") : "🏖️ " + t("Vacances")) + " · " +
+      (p.to ? t("du {a} au {b}", { a: shortDate(p.from), b: shortDate(p.to) }) : t("depuis le {a}, jusqu'à la reprise", { a: shortDate(p.from) }));
+  }
+  function renderPauses() {
+    const list = (state.pauses || []).filter((p) => !p.to || p.to >= today);
+    $("pauseList").innerHTML = list.map((p) => `<div class="backup-row"><span>${esc(pauseLabel(p))}</span>
+      <span class="row">${p.from <= today ? `<button class="btn btn-secondary small" data-pact="end" data-pi="${state.pauses.indexOf(p)}">${t("Reprendre")}</button>` : ""}
+      <button class="btn btn-ghost small" data-pact="del" data-pi="${state.pauses.indexOf(p)}" aria-label="${esc(t("Supprimer cette pause"))}">✕</button></span></div>`).join("");
+    $("pauseTo").min = today;
+  }
+
+  function programText(p) {
+    return t("{w} semaines : de {from} à {to} {unit} · {d} séances par semaine", {
+      w: p.weeks, from: fmt(p.from), to: fmt(p.to), unit: t(p.goal.unit), d: p.days.length,
+    });
+  }
+
+  function renderSettings() {
+    renderGoalList();
+    renderPauses();
     const r = state.settings.reminder;
     $("remindOn").checked = r.enabled;
     $("remindTime").value = r.time;
     $("themeSel").value = state.settings.theme;
-    $("templateSel").innerHTML = L.TEMPLATES.map((t, i) => `<option value="${i}">${esc(t.emoji)} ${esc(t.name)} (${fmt(t.target)} ${esc(t.unit)})</option>`).join("");
+    $("langSel").value = I.pref;
+    $("templateSel").innerHTML = L.TEMPLATES.map((tp, i) => `<option value="${i}">${esc(tp.emoji)} ${esc(t(tp.name))} (${fmt(tp.target)} ${esc(t(tp.unit))})</option>`).join("");
+    $("programSel").innerHTML = L.PROGRAMS.map((p, i) => `<option value="${i}">${esc(p.goal.emoji)} ${esc(t(p.name))}</option>`).join("");
+    $("programInfo").textContent = programText(L.PROGRAMS[Number($("programSel").value) || 0]);
     $("exportInfo").textContent = state.settings.lastExport
-      ? `Dernier export : ${longDate(state.settings.lastExport)}.`
-      : "Tu n'as encore jamais exporté de sauvegarde.";
+      ? t("Dernier export : {date}.", { date: longDate(state.settings.lastExport) })
+      : t("Tu n'as encore jamais exporté de sauvegarde.");
     const backups = loadBackups().slice().reverse();
     $("backups").innerHTML = backups.length
-      ? backups.map((b) => `<div class="backup-row"><span>${esc(longDate(b.date))}</span><button class="btn btn-secondary small" data-restore="${esc(b.date)}">Restaurer</button></div>`).join("")
-      : `<p class="hint">Aucune sauvegarde pour l'instant : la première sera créée au prochain lancement.</p>`;
+      ? backups.map((b) => `<div class="backup-row"><span>${esc(longDate(b.date))}</span><button class="btn btn-secondary small" data-restore="${esc(b.date)}">${t("Restaurer")}</button></div>`).join("")
+      : `<p class="hint">${t("Aucune sauvegarde pour l'instant : la première sera créée au prochain lancement.")}</p>`;
   }
 
   $("themeSel").addEventListener("change", (e) => { state.settings.theme = e.target.value; save(); applyTheme(); });
+  $("langSel").addEventListener("change", (e) => { I.setPref(e.target.value); location.reload(); });
 
   $("addTemplate").addEventListener("click", () => {
-    const t = L.TEMPLATES[Number($("templateSel").value)];
-    state.goals.push(L.makeGoal(t, today));
-    save(); renderSettings(); toast(`${t.emoji} ${t.name} ajouté`);
+    const tp = L.TEMPLATES[Number($("templateSel").value)];
+    state.goals.push(L.goalFromTemplate(tp, today));
+    save(); renderGoalList(); toast(t("{emoji} {name} ajouté", { emoji: tp.emoji, name: t(tp.name) }));
+  });
+
+  /* ----- Programmes ----- */
+  $("programSel").addEventListener("change", () => { $("programInfo").textContent = programText(L.PROGRAMS[Number($("programSel").value) || 0]); });
+  $("startProgram").addEventListener("click", () => {
+    const p = L.PROGRAMS[Number($("programSel").value) || 0];
+    const name = t(p.goal.name);
+    const same = state.goals.find((g) => L.isActive(g, today) && g.mode !== "weekly" && g.name.trim().toLowerCase() === name.toLowerCase());
+    if (same && !confirm(t("Tu as déjà un exercice « {name} ». Le remplacer par ce programme ? (son historique est conservé)", { name }))) return;
+    if (same) L.archiveGoal(same, today);
+    const g = L.startProgram(state, p.id, today);
+    save(); renderGoalList();
+    toast(t("🎯 Programme démarré : {name}", { name: t(p.name) }));
+    g.id && $("goalList").lastElementChild && $("goalList").lastElementChild.scrollIntoView({ block: "nearest" });
+  });
+
+  /* ----- Pauses ----- */
+  $("startPause").addEventListener("click", () => {
+    if (L.pauseOn(state, today)) { toast(t("Une pause est déjà en cours.")); return; }
+    const to = $("pauseTo").value;
+    L.startPause(state, today, $("pauseKind").value, to && to >= today ? to : undefined);
+    $("pauseTo").value = "";
+    save(); renderPauses(); toast(t("⏸ Pause activée : ta série est protégée"));
+  });
+  $("pauseList").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-pact]");
+    if (!b) return;
+    if (b.dataset.pact === "end") L.endPause(state, today);
+    else L.removePause(state, state.pauses[Number(b.dataset.pi)]);
+    save(); renderPauses();
   });
 
   $("backups").addEventListener("click", (e) => {
@@ -570,49 +731,109 @@
     if (!b) return;
     const item = loadBackups().find((x) => x.date === b.dataset.restore);
     if (!item) return;
-    if (confirm(`Revenir à la sauvegarde du ${longDate(item.date)} ? Tes données actuelles seront remplacées.`)) {
-      try { state = L.sanitizeState(JSON.parse(item.data)); save(); renderSettings(); render(); toast("Sauvegarde restaurée ✅"); }
-      catch (err) { toast("Sauvegarde illisible ❌"); }
+    if (confirm(t("Revenir à la sauvegarde du {date} ? Tes données actuelles seront remplacées.", { date: longDate(item.date) }))) {
+      try { state = L.sanitizeState(JSON.parse(item.data)); save(); renderSettings(); render(); toast(t("Sauvegarde restaurée ✅")); }
+      catch (err) { toast(t("Sauvegarde illisible ❌")); }
     }
   });
 
+  /* ----- Édition des objectifs ----- */
+  const goalOf = (el) => state.goals.find((x) => x.id === el.closest(".goal-edit").dataset.id);
+  /** Toute modification de la cible fait quitter le programme en cours (la cible actuelle est gardée). */
+  function leaveProgramIfAny(g, box) {
+    if (!g.program) return;
+    L.leaveProgram(g, today);
+    const tg = box.querySelector("[data-prog]");
+    if (tg) tg.remove();
+    toast(t("Programme quitté : ton objectif actuel est conservé."));
+  }
+
   $("goalList").addEventListener("input", (e) => {
-    const f = e.target.dataset.f;
-    if (!f) return;
-    const g = state.goals.find((x) => x.id === e.target.closest(".goal-edit").dataset.id);
-    if (f === "target") { const n = parseFloat(e.target.value); if (n > 0) L.setGoalConfig(g, today, { target: n }); }
-    else if (f === "step") { const n = parseFloat(e.target.value); if (n > 0) g.step = n; }
-    else g[f] = e.target.value;
+    const el = e.target;
+    const box = el.closest(".goal-edit");
+    if (!box) return;
+    const g = goalOf(el);
+    if (el.dataset.bd !== undefined) {
+      const byDay = {};
+      box.querySelectorAll("[data-bd]").forEach((inp) => { const n = parseFloat(inp.value); if (n > 0) byDay[inp.dataset.bd] = n; });
+      leaveProgramIfAny(g, box);
+      L.setGoalConfig(g, today, { byDay });
+      save();
+      return;
+    }
+    const f = el.dataset.f;
+    if (!f || f === "setsOn") return;
+    if (f === "target") { const n = parseFloat(el.value); if (n > 0) { leaveProgramIfAny(g, box); L.setGoalConfig(g, today, { target: n }); } }
+    else if (f === "sets" || f === "reps") {
+      const n = parseInt(el.value, 10);
+      if (n >= 1) {
+        leaveProgramIfAny(g, box);
+        L.setGoalConfig(g, today, { [f]: n });
+        box.querySelector('[data-f="target"]').value = L.cfg(g, today).target;
+      }
+    }
+    else if (f === "step") { const n = parseFloat(el.value); if (n > 0) g.step = n; }
+    else g[f] = el.value;
     save();
   });
 
+  $("goalList").addEventListener("change", (e) => {
+    if (e.target.dataset.f !== "setsOn") return;
+    const box = e.target.closest(".goal-edit");
+    const g = goalOf(e.target);
+    leaveProgramIfAny(g, box);
+    if (e.target.checked) {
+      const c = L.cfg(g, today);
+      L.setGoalConfig(g, today, { sets: 3, reps: Math.max(1, Math.round(c.target / 3)) });
+    } else L.setGoalConfig(g, today, { sets: 0 });
+    save(); renderGoalList();
+  });
+
+  let emojiFor = null; // objectif en cours de choix d'icône
   $("goalList").addEventListener("click", (e) => {
     const box = e.target.closest(".goal-edit");
     if (!box) return;
-    const g = state.goals.find((x) => x.id === box.dataset.id);
+    const g = goalOf(e.target);
     if (e.target.dataset.day !== undefined) {
       const d = Number(e.target.dataset.day);
       const cur = L.cfg(g, today).days;
+      leaveProgramIfAny(g, box);
       L.setGoalConfig(g, today, { days: cur.includes(d) ? cur.filter((x) => x !== d) : cur.concat(d) });
-      const on = L.cfg(g, today).days.includes(d);
-      e.target.classList.toggle("on", on);
-      e.target.setAttribute("aria-pressed", String(on));
-      save();
+      save(); renderGoalList();
+    } else if (e.target.dataset.pick) {
+      emojiFor = { id: g.id, btn: e.target };
+      $("emojiOther").value = "";
+      $("emojiPick").showModal();
     } else if (e.target.dataset.del) {
-      if (confirm(`Supprimer « ${g.name} » ? Son historique passé est conservé.`)) {
+      if (confirm(t("Supprimer « {name} » ? Son historique passé est conservé.", { name: g.name }))) {
         L.archiveGoal(g, today);
-        save(); renderSettings();
+        save(); renderGoalList();
       }
     }
   });
 
+  /* ----- Choix d'une icône ----- */
+  $("emojiGrid").innerHTML = EMOJIS.map((m) => `<button type="button" data-emoji="${m}" aria-label="${m}">${m}</button>`).join("");
+  function pickEmoji(m) {
+    const g = emojiFor && state.goals.find((x) => x.id === emojiFor.id);
+    if (g) {
+      g.emoji = L.firstGrapheme(m, g.emoji);
+      emojiFor.btn.textContent = g.emoji;
+      save();
+    }
+    $("emojiPick").close();
+    if (emojiFor) emojiFor.btn.focus();
+  }
+  $("emojiGrid").addEventListener("click", (e) => { const b = e.target.closest("button[data-emoji]"); if (b) pickEmoji(b.dataset.emoji); });
+  $("emojiOtherOk").addEventListener("click", () => { if ($("emojiOther").value.trim()) pickEmoji($("emojiOther").value); });
+
   $("addGoal").addEventListener("click", () => {
-    state.goals.push(L.makeGoal({ name: "Nouvel exercice", emoji: "⭐", unit: "rép.", target: 10, step: 5 }, today));
-    save(); renderSettings();
+    state.goals.push(L.makeGoal({ name: t("Nouvel exercice"), emoji: "⭐", unit: t("rép."), target: 10, step: 5 }, today));
+    save(); renderGoalList();
   });
   $("addWeekly").addEventListener("click", () => {
-    state.goals.push(L.makeGoal({ name: "Course de la semaine", emoji: "🏃", unit: "km", target: 10, step: 1, mode: "weekly" }, today));
-    save(); renderSettings();
+    state.goals.push(L.makeGoal({ name: t("Course de la semaine"), emoji: "🏃", unit: "km", target: 10, step: 1, mode: "weekly" }, today));
+    save(); renderGoalList();
   });
 
   /* ----- Export / import / reset ----- */
@@ -638,19 +859,19 @@
     ctx.textAlign = "center"; ctx.fillStyle = "#fff";
     ctx.font = "340px sans-serif"; ctx.fillText("🔥", 540, 470);
     ctx.font = "bold 320px sans-serif"; ctx.fillText(String(n), 540, 800);
-    ctx.font = "bold 72px sans-serif"; ctx.fillText(plural(n, "jour de suite", "jours de suite"), 540, 910);
-    ctx.font = "52px sans-serif"; ctx.fillText(`Niveau ${xp.level} · record ${sim.best} ${plural(sim.best, "jour", "jours")}`, 540, 1040);
+    ctx.font = "bold 72px sans-serif"; ctx.fillText(tn(n, "jour de suite", "jours de suite"), 540, 910);
+    ctx.font = "52px sans-serif"; ctx.fillText(t("Niveau {n} · record {best} {days}", { n: xp.level, best: sim.best, days: tn(sim.best, "jour", "jours") }), 540, 1040);
     ctx.font = "bold 56px sans-serif"; ctx.fillText("FlammeSport", 540, 1250);
     const blob = await new Promise((r) => c.toBlob(r, "image/png"));
     const file = new File([blob], "ma-serie-flammesport.png", { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], text: `🔥 ${n} ${plural(n, "jour", "jours")} de suite sur FlammeSport !` }); return; }
+      try { await navigator.share({ files: [file], text: t("🔥 {n} {days} de suite sur FlammeSport !", { n, days: tn(n, "jour", "jours") }) }); return; }
       catch (err) { if (err.name === "AbortError") return; }
     }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "ma-serie-flammesport.png"; a.click();
     URL.revokeObjectURL(a.href);
-    toast("Image enregistrée 📸");
+    toast(t("Image enregistrée 📸"));
   });
 
   $("importFile").addEventListener("change", async (e) => {
@@ -658,27 +879,29 @@
     if (!file) return;
     try {
       const imported = L.sanitizeState(JSON.parse(await file.text()));
-      if (confirm("Remplacer tes données actuelles par celles du fichier ?")) {
-        state = imported; save(); renderSettings(); render(); toast("Données importées ✅");
+      if (confirm(t("Remplacer tes données actuelles par celles du fichier ?"))) {
+        state = imported; save(); renderSettings(); render(); toast(t("Données importées ✅"));
       }
-    } catch (err) { toast("Fichier invalide ❌"); }
+    } catch (err) { toast(t("Fichier invalide ❌")); }
     e.target.value = "";
   });
 
   $("resetBtn").addEventListener("click", () => {
-    if (confirm("Tout effacer (objectifs et historique) ? Cette action est définitive.")) {
+    if (confirm(t("Tout effacer (objectifs et historique) ? Cette action est définitive."))) {
       state = L.freshState(); viewKey = today; save(); renderSettings(); render();
     }
   });
 
   /* ---------- Rappel ---------- */
+  async function askNotifications() {
+    if (!("Notification" in window)) { toast(t("Notifications non disponibles ici")); return false; }
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm !== "granted") { toast(t("Notifications refusées par le navigateur")); return false; }
+    return true;
+  }
   $("remindOn").addEventListener("change", async (e) => {
     const r = state.settings.reminder;
-    if (e.target.checked) {
-      if (!("Notification" in window)) { toast("Notifications non disponibles ici"); e.target.checked = false; return; }
-      const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-      if (perm !== "granted") { toast("Notifications refusées par le navigateur"); e.target.checked = false; return; }
-    }
+    if (e.target.checked && !(await askNotifications())) { e.target.checked = false; return; }
     r.enabled = e.target.checked;
     save();
   });
@@ -693,15 +916,88 @@
     const st = L.dayStatus(state, today);
     if (st !== "none" && st !== "partial") return;
     r.lastNotified = today; save();
-    const title = sim.streak > 0 ? `🔥 Ta série de ${sim.streak} ${plural(sim.streak, "jour", "jours")} t'attend !` : "🔥 C'est l'heure de bouger !";
-    const opts = { body: "Il te reste des objectifs à valider aujourd'hui.", icon: "icons/icon-192.png", tag: "flammesport-reminder" };
+    const title = sim.streak > 0
+      ? t("🔥 Ta série de {n} {days} t'attend !", { n: sim.streak, days: tn(sim.streak, "jour", "jours") })
+      : t("🔥 C'est l'heure de bouger !");
+    const opts = { body: t("Il te reste des objectifs à valider aujourd'hui."), icon: "icons/icon-192.png", tag: "flammesport-reminder" };
     try {
       const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
       if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
     } catch (e) { /* ignoré */ }
   }
 
-  /* ---------- Installation (PWA) ---------- */
+  /* ---------- Accueil guidé (premier lancement) ---------- */
+  const ob = { step: 0, ids: new Set(L.TEMPLATES.filter((x) => x.def).map((x) => x.id)), factor: 1, remind: false, time: "19:00" };
+  const OB_LEVELS = [[0.5, "Débutant : des objectifs plus doux"], [1, "Intermédiaire : les objectifs classiques"], [1.5, "Confirmé : un vrai défi"]];
+
+  function renderOnboard() {
+    $("obDots").innerHTML = [0, 1, 2].map((i) => `<i class="${i === ob.step ? "on" : ""}"></i>`).join("");
+    $("obBack").hidden = ob.step === 0;
+    $("obSkip").hidden = ob.step === 2;
+    $("obNext").textContent = ob.step === 2 ? t("C'est parti !") : t("Suivant");
+    $("obNext").disabled = ob.step === 1 && ob.ids.size === 0;
+    if (ob.step === 0) {
+      $("obTitle").textContent = t("Bienvenue sur FlammeSport 🔥");
+      $("obBody").innerHTML = `<p>${t("Le principe est simple : chaque jour, tu valides tes objectifs sportifs et tu gagnes une flamme.")}</p>
+        <ul class="ob-list">
+          <li>🔥 ${t("Une flamme par journée validée : ta série grandit jour après jour.")}</li>
+          <li>❄️ ${t("Un bouclier sauve ta série quand tu rates un jour (+1 tous les 7 jours de suite).")}</li>
+          <li>😴 ${t("Tu choisis tes jours de repos, et tu peux mettre l'appli en pause.")}</li>
+        </ul>`;
+    } else if (ob.step === 1) {
+      $("obTitle").textContent = t("Tes exercices");
+      $("obBody").innerHTML = `<p class="hint">${t("Choisis ceux que tu veux faire. Tu pourras tout changer ensuite.")}</p>
+        <div class="chips" role="group" aria-label="${esc(t("Exercices"))}">${L.TEMPLATES.map((tp) => `<button type="button" class="chip-btn" data-ob-ex="${tp.id}" aria-pressed="${ob.ids.has(tp.id)}">${tp.emoji} ${esc(t(tp.name))}</button>`).join("")}</div>
+        <fieldset class="levels"><legend>${t("Ton niveau")}</legend>${OB_LEVELS.map(([f, label]) => `<label class="check"><input type="radio" name="obLevel" value="${f}" ${ob.factor === f ? "checked" : ""}><span>${t(label)}</span></label>`).join("")}</fieldset>`;
+    } else {
+      $("obTitle").textContent = t("Un rappel ?");
+      $("obBody").innerHTML = `<label class="check"><input type="checkbox" id="obRemind" ${ob.remind ? "checked" : ""}><span>${t("Me rappeler si ma journée n'est pas validée")}</span></label>
+        <label class="field-inline"><span>${t("À partir de")}</span><input type="time" id="obTime" value="${ob.time}"></label>
+        <p class="hint">${t("Tu pourras tout changer dans ⚙️ Réglages. Ta première flamme t'attend !")}</p>`;
+    }
+  }
+  $("obBody").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-ob-ex]");
+    if (!b) return;
+    const id = b.dataset.obEx;
+    if (ob.ids.has(id)) ob.ids.delete(id); else ob.ids.add(id);
+    b.setAttribute("aria-pressed", String(ob.ids.has(id)));
+    $("obNext").disabled = ob.ids.size === 0;
+  });
+  $("obBody").addEventListener("change", (e) => {
+    if (e.target.name === "obLevel") ob.factor = Number(e.target.value);
+    else if (e.target.id === "obRemind") ob.remind = e.target.checked;
+    else if (e.target.id === "obTime" && e.target.value) ob.time = e.target.value;
+  });
+  $("obBack").addEventListener("click", () => { ob.step--; renderOnboard(); });
+  $("obNext").addEventListener("click", async () => {
+    if (ob.step < 2) { ob.step++; renderOnboard(); return; }
+    let remind = ob.remind;
+    if (remind && !(await askNotifications())) remind = false;
+    state.goals = L.onboardingGoals([...ob.ids], ob.factor, today);
+    state.settings.reminder.enabled = remind;
+    state.settings.reminder.time = ob.time;
+    save();
+    markOnboarded();
+    $("onboard").close();
+    render();
+    toast(t("C'est parti ! Valide ton premier jour 🔥"));
+  });
+  const markOnboarded = () => { try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) { /* ignoré */ } };
+  $("obSkip").addEventListener("click", () => { markOnboarded(); $("onboard").close(); });
+  // Quelle que soit la façon de fermer (Passer, Échap, C'est parti), l'accueil ne revient pas.
+  $("onboard").addEventListener("close", markOnboarded);
+
+  function maybeOnboard() {
+    let seen = false;
+    try { seen = !!localStorage.getItem(ONBOARD_KEY); } catch (e) { seen = true; }
+    if (seen) return;
+    if (Object.keys(state.logs).length) { try { localStorage.setItem(ONBOARD_KEY, "1"); } catch (e) { /* ignoré */ } return; } // utilisateur existant
+    renderOnboard();
+    $("onboard").showModal();
+  }
+
+  /* ---------- Installation (PWA) et mises à jour ---------- */
   let deferredInstall = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; $("installBtn").hidden = false; });
   $("installBtn").addEventListener("click", async () => {
@@ -710,10 +1006,27 @@
     await deferredInstall.userChoice;
     deferredInstall = null; $("installBtn").hidden = true;
   });
-  window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; toast("Appli installée 🎉"); });
+  window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; toast(t("Appli installée 🎉")); });
 
+  let waitingSW = null, updateAsked = false;
+  function showUpdate(sw) { waitingSW = sw; $("updateBanner").hidden = false; }
+  $("updateBtn").addEventListener("click", () => {
+    updateAsked = true;
+    if (waitingSW) waitingSW.postMessage({ type: "SKIP_WAITING" }); else location.reload();
+  });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("sw.js").catch(() => { /* hors-ligne indisponible */ });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+      reg.addEventListener("updatefound", () => {
+        const nw = reg.installing;
+        if (nw) nw.addEventListener("statechange", () => { if (nw.state === "installed" && navigator.serviceWorker.controller) showUpdate(nw); });
+      });
+      const check = () => reg.update().catch(() => { /* hors-ligne */ });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+      setInterval(check, 60 * 60 * 1000);
+    }).catch(() => { /* hors-ligne indisponible */ });
+    // On ne recharge la page que si l'utilisateur a demandé la mise à jour (jamais en pleine saisie)
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (updateAsked) location.reload(); });
   }
 
   /* ---------- Changement de jour / tick ---------- */
@@ -732,4 +1045,5 @@
 
   render();
   tick();
+  maybeOnboard();
 })();
