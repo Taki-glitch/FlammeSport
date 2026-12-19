@@ -53,6 +53,7 @@
   const nowD = new Date();
   let cal = { y: nowD.getFullYear(), m: nowD.getMonth() };
   let sim = L.simulate(state, today);
+  const ui = { progressOpen: false, suggestOpen: null }; // cartes repliables : état conservé entre les rendus
   snapshotBackup();
 
   /* ---------- Utilitaires ---------- */
@@ -153,30 +154,37 @@
       `<div class="stat"><b>${sim.best}</b><span>record 🏆</span></div>` +
       `<div class="stat"><b>${sim.total}</b><span>jours validés</span></div>`;
 
-    // Niveau (XP)
+    // Progression : niveau (XP) + défi de la semaine, dans une seule carte repliable
     const xp = L.xpInfo(state, today);
-    $("xp").innerHTML = `<span>⭐ Niveau ${xp.level}</span>` +
-      `<div class="bar green" role="progressbar" aria-label="Progression vers le niveau ${xp.level + 1}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>` +
-      `<small>${xp.into} / ${xp.need} XP avant le niveau ${xp.level + 1}</small>`;
-
-    // Défi de la semaine
     const ch = L.weekChallenge(state, today);
-    $("challenge").innerHTML = ch ? `
-      <div class="card challenge">
-        <b>🎯 Défi de la semaine ${ch.done ? "✅" : ""}</b>
-        <div class="card-sub">${esc(ch.title)} · ${ch.current}/${ch.target} · +50 XP</div>
-        <div class="bar" role="progressbar" aria-label="Défi de la semaine" aria-valuemin="0" aria-valuemax="${ch.target}" aria-valuenow="${Math.min(ch.current, ch.target)}"><i style="width:${Math.min(100, (ch.current / ch.target) * 100)}%"></i></div>
-      </div>` : "";
+    const chShort = ch ? `<span class="prog-ch">🎯 ${ch.done ? "✅" : Math.min(ch.current, ch.target) + "/" + ch.target}</span>` : "";
+    $("progress").innerHTML = `
+      <details class="card progress" ${ui.progressOpen ? "open" : ""}>
+        <summary>
+          <span class="prog-lvl">⭐ Niveau ${xp.level}</span>
+          <span class="mini-bar" aria-hidden="true"><i style="width:${(xp.into / xp.need) * 100}%"></i></span>
+          ${chShort}
+        </summary>
+        <div class="progress-body">
+          <div class="card-sub">${xp.into} / ${xp.need} XP avant le niveau ${xp.level + 1}</div>
+          <div class="bar green" role="progressbar" aria-label="Progression vers le niveau ${xp.level + 1}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
+          ${ch ? `
+          <b>🎯 Défi de la semaine ${ch.done ? "✅" : ""}</b>
+          <div class="card-sub">${esc(ch.title)} · ${ch.current}/${ch.target} · +50 XP</div>
+          <div class="bar" role="progressbar" aria-label="Défi de la semaine" aria-valuemin="0" aria-valuemax="${ch.target}" aria-valuenow="${Math.min(ch.current, ch.target)}"><i style="width:${Math.min(100, (ch.current / ch.target) * 100)}%"></i></div>` : ""}
+        </div>
+      </details>`;
 
     // Le lundi : rappel du récap
     $("recapNudge").innerHTML = L.weekday(today) === 0 && viewKey === today
       ? `<div class="card"><b>📋 Ton récap de la semaine est prêt</b> <button class="btn btn-link" data-goto="stats">Voir</button></div>` : "";
 
-    // Suggestions d'objectifs évolutifs
+    // Suggestions d'objectifs évolutifs (repliées par défaut s'il y en a plusieurs)
     const sugg = viewKey !== today ? [] : L.suggestions(state, today);
+    const suggOpen = ui.suggestOpen === null ? sugg.length === 1 : ui.suggestOpen;
     $("suggestions").innerHTML = sugg.length ? `
-      <div class="card suggest">
-        <b>🎯 Prêt pour plus ?</b>
+      <details class="card suggest" ${suggOpen ? "open" : ""}>
+        <summary>🎯 Prêt pour plus ? <span class="sum-count">${sugg.length} ${plural(sugg.length, "objectif à relever", "objectifs à relever")}</span></summary>
         <div class="hint">7 jours réussis d'affilée : tu peux relever ${sugg.length > 1 ? "ces objectifs" : "cet objectif"}.</div>
         ${sugg.map((x) => `
         <div class="sug-row" data-sid="${esc(x.goalId)}">
@@ -184,7 +192,7 @@
           <button class="btn btn-primary small" data-sact="accept" aria-label="Relever ${esc(x.name)} à ${fmt(x.to)} ${esc(x.unit)}">Relever</button>
           <button class="btn btn-ghost small" data-sact="later" aria-label="Plus tard pour ${esc(x.name)}">✕</button>
         </div>`).join("")}
-      </div>` : "";
+      </details>` : "";
 
     // Titre du jour affiché
     $("dayTitle").textContent = viewKey === today ? "Aujourd'hui · " + longDate(today) : longDate(viewKey);
@@ -340,6 +348,9 @@
     if (b) showTab(b.dataset.tab);
   });
 
+  // L'événement « toggle » ne remonte pas : on l'écoute en phase de capture
+  $("progress").addEventListener("toggle", (e) => { ui.progressOpen = e.target.open; }, true);
+  $("suggestions").addEventListener("toggle", (e) => { ui.suggestOpen = e.target.open; }, true);
   $("recapNudge").addEventListener("click", (e) => { if (e.target.closest("[data-goto]")) showTab("stats"); });
 
   function selectDay(key) {

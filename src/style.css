@@ -172,9 +172,6 @@ body {
 .day.selected .dot { outline: 3px solid var(--blue); outline-offset: 1px; }
 
 /* ---------- Niveau / stats ---------- */
-.xp { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; margin-bottom: 10px; font-weight: 800; font-size: 14px; }
-.xp .bar { margin: 0; height: 10px; }
-.xp small { color: var(--muted); grid-column: 1 / -1; font-size: 12px; margin-top: -2px; }
 
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
 .stat {
@@ -359,3 +356,18 @@ dialog h3 { margin: 22px 0 6px; }
   .streak-flame.lit { animation: none; }
   .bar > i, .toast { transition: none; }
 }
+
+/* ---------- Cartes repliables (progression, suggestions) ---------- */
+details.card > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; font-weight: 800;
+}
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .2s; }
+details.card[open] > summary::after { transform: rotate(180deg); }
+.progress .mini-bar { flex: 1; height: 10px; border-radius: 99px; background: var(--bar-bg); overflow: hidden; }
+.progress .mini-bar i { display: block; height: 100%; background: var(--green); border-radius: 99px; }
+.progress .prog-ch { white-space: nowrap; }
+.progress-body { margin-top: 10px; }
+.progress-body .bar { margin: 8px 0 12px; }
+.sum-count { font-weight: 700; font-size: 13px; color: var(--muted); }
+details.suggest > .hint { margin-top: 8px; }

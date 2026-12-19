@@ -148,8 +148,9 @@ test("notes du jour, thème sombre, modèles, sauvegardes", async (t) => {
 
 test("niveau, défi de la semaine et récap s'affichent", async (t) => {
   const { page } = await open(t);
-  assert.match(await page.locator("#xp").innerText(), /Niveau 1/);
-  assert.match(await page.locator("#challenge").innerText(), /Défi de la semaine/);
+  assert.match(await page.locator("#progress summary").innerText(), /Niveau 1/);
+  await page.click("#progress summary"); // déplier : niveau + défi
+  assert.match(await page.locator("#progress").innerText(), /Défi de la semaine/);
   assert.strictEqual(await page.locator("#recapNudge .card").count(), 1); // lundi : récap prêt
   await page.click("#recapNudge [data-goto]");
   assert.match(await page.locator("#recap").innerText(), /semaine/);
