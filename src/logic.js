@@ -671,7 +671,106 @@
     if (last) settings.reminder.lastNotified = last;
     const lastExport = cleanKey(rs.lastExport, null);
     if (lastExport) settings.lastExport = lastExport;
+    const snooze = cleanKey(rs.exportSnoozedUntil, null);
+    if (snooze) settings.exportSnoozedUntil = snooze;
     return { version: STATE_VERSION, goals, logs, notes, pauses, settings };
+  }
+
+  /* ---------- v5 : records, année, rappel d'export, séance guidée ---------- */
+
+  /** Meilleur jour d'un exercice (valeur la plus haute sur une seule journée), en ignorant éventuellement un jour. */
+  function bestDay(state, goalId, exceptKey) {
+    let best = null;
+    for (const [key, day] of Object.entries(state.logs)) {
+      if (key === exceptKey) continue;
+      const v = day[goalId] || 0;
+      if (v > 0 && (!best || v > best.value || (v === best.value && key < best.key))) best = { key, value: v };
+    }
+    return best;
+  }
+  /** Le jour `key` bat-il le meilleur des autres jours ? (il faut un record précédent : la toute première fois n'en est pas un) */
+  function isRecord(state, key, goalId) {
+    const v = getValue(state, key, goalId);
+    const prev = bestDay(state, goalId, key);
+    return !!prev && v > prev.value;
+  }
+  /** Records de tous les exercices actifs, pour l'écran Stats. */
+  function records(state, todayKey) {
+    return state.goals.filter((g) => g.mode !== "weekly" && isActive(g, todayKey))
+      .map((g) => ({ goalId: g.id, name: g.name, emoji: g.emoji, unit: g.unit, best: bestDay(state, g.id) }));
+  }
+
+  /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
+  function yearGrid(state, todayKey, weeks) {
+    const n = weeks || 53;
+    const sim = simulate(state, todayKey);
+    let key = addDays(weekStart(todayKey), -7 * (n - 1));
+    const cols = [];
+    for (let w = 0; w < n; w++) {
+      const col = [];
+      for (let i = 0; i < 7; i++) {
+        col.push({ key, status: dayStatusWith(state, key, sim, todayKey) });
+        key = addDays(key, 1);
+      }
+      cols.push(col);
+    }
+    return cols;
+  }
+  function yearSummary(cols) {
+    let done = 0, frozen = 0;
+    cols.forEach((c) => c.forEach((d) => { if (d.status === "done") done++; else if (d.status === "frozen") frozen++; }));
+    return { done, frozen };
+  }
+
+  /** Faut-il rappeler d'exporter une sauvegarde ? (au moins 3 jours de données, dernier export > 14 jours ou jamais après 7 jours d'usage) */
+  function backupDue(state, todayKey, everyDays) {
+    const every = everyDays || 14;
+    const days = Object.keys(state.logs).filter((k) => Object.keys(state.logs[k]).length).sort();
+    if (days.length < 3) return { due: false, days: null };
+    const snooze = state.settings.exportSnoozedUntil;
+    if (snooze && snooze > todayKey) return { due: false, days: null };
+    const last = state.settings.lastExport;
+    if (last) {
+      const d = daysBetween(last, todayKey);
+      return { due: d >= every, days: d };
+    }
+    return { due: daysBetween(days[0], todayKey) >= 7, days: null };
+  }
+  function snoozeExport(state, todayKey, days) { state.settings.exportSnoozedUntil = addDays(todayKey, days || 7); }
+  function markExported(state, todayKey) { state.settings.lastExport = todayKey; delete state.settings.exportSnoozedUntil; }
+
+  /**
+   * Séance guidée : enchaîne les objectifs du jour pas encore atteints, avec un repos entre chaque étape.
+   * Étapes : { kind: "warmup"|"work"|"rest", ... }. Un exercice « séries × reps » donne une étape par série.
+   */
+  const WARMUP_SECONDS = 120;
+  function buildSession(state, key, opts) {
+    const o = Object.assign({ rest: 60, warmup: true }, opts || {});
+    const work = [];
+    for (const g of goalsFor(state, key)) {
+      if (isGoalDone(state, key, g)) continue;
+      const c = cfg(g, key), v = getValue(state, key, g.id);
+      const base = { kind: "work", goalId: g.id, name: g.name, emoji: g.emoji, unit: g.unit, timed: g.unit === "s" };
+      if (c.sets) {
+        for (let i = Math.floor(v / c.reps); i < c.sets; i++) work.push(Object.assign({}, base, { amount: c.reps, set: i + 1, sets: c.sets }));
+      } else {
+        const left = Math.round((targetOn(g, key) - v) * 100) / 100;
+        if (left > 0) work.push(Object.assign({}, base, { amount: left }));
+      }
+    }
+    const steps = [];
+    if (o.warmup && work.length) steps.push({ kind: "warmup", seconds: WARMUP_SECONDS });
+    work.forEach((w, i) => {
+      steps.push(w);
+      if (i < work.length - 1 && o.rest > 0) steps.push({ kind: "rest", seconds: o.rest });
+    });
+    return steps;
+  }
+  /** Ce que la séance a accompli : { goalId: quantité }, à partir des quantités faites étape par étape. */
+  function sessionTotals(done) {
+    const out = {};
+    (done || []).forEach((d) => { if (d.goalId && d.amount > 0) out[d.goalId] = Math.round(((out[d.goalId] || 0) + d.amount) * 100) / 100; });
+    return out;
   }
 
   return {
@@ -687,6 +786,8 @@
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
+    bestDay, isRecord, records, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
+    WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,
   };
 });
