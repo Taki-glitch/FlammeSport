@@ -435,6 +435,84 @@ test("mise à jour de l'appli : bandeau, puis rechargement seulement sur demande
 /* ----- Accessibilité (axe-core) : toutes les vues, thème clair puis sombre ----- */
 const { AxeBuilder } = require("@axe-core/playwright");
 
+/* ===================== v6 ===================== */
+
+test("« comme hier » : recopie la veille, annulable, disparaît ensuite", async (t) => {
+  const { page, errors } = await open(t);
+  await seedOne(page, ["2026-12-13"]); // dimanche : 10 pompes
+  await page.reload();
+  const btn = page.locator("#copyYesterday");
+  await btn.waitFor();
+  await btn.click();
+  assert.match(await page.locator('#goals [data-id="pompes"] .card-sub').innerText(), /^10 \/ 10/);
+  assert.strictEqual(await btn.isHidden(), true);
+  await page.click("#toastUndo");
+  assert.match(await page.locator('#goals [data-id="pompes"] .card-sub').innerText(), /^0 \/ 10/);
+  assert.strictEqual(await btn.isVisible(), true);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("couleur : le choix est appliqué et mémorisé", async (t) => {
+  const { page } = await open(t);
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.accent || "green"), "green");
+  await page.click("#openSettings");
+  await page.selectOption("#accentSel", "purple");
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.accent), "purple");
+  await page.reload();
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.accent), "purple");
+  await page.click("#openSettings");
+  await page.selectOption("#accentSel", "green");
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.accent || "none"), "none");
+});
+
+test("sons de célébration : désactivés par défaut, réglage mémorisé", async (t) => {
+  const { page } = await open(t);
+  await page.click("#openSettings");
+  assert.strictEqual(await page.locator("#soundsOn").isChecked(), false);
+  await page.check("#soundsOn");
+  assert.strictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("flammesport:v1")).settings.sounds), true);
+});
+
+test("calendrier : le ressenti du jour apparaît dans la case", async (t) => {
+  const { page } = await open(t);
+  await page.click('#notes [data-mood="4"]');
+  await page.click('[data-tab="calendar"]');
+  const cell = page.locator('#cal button[data-key="2026-12-14"]');
+  assert.match(await cell.innerText(), /😄/);
+  assert.match(await cell.getAttribute("aria-label"), /ressenti : Bien/);
+});
+
+test("raccourcis de l'icône : ?action=stats, finish et guided", async (t) => {
+  const { page, url } = await open(t);
+  await page.goto(url + "?action=stats");
+  assert.strictEqual(await page.locator("#tab-stats").isVisible(), true);
+  assert.strictEqual(new URL(page.url()).search, ""); // l'adresse est nettoyée
+  await page.goto(url + "?action=guided");
+  await page.locator("#guided[open]").waitFor();
+  await page.click("#guided .dlg-head button");
+  await page.goto(url + "?action=finish");
+  await page.locator("#goals .card.done").first().waitFor();
+  assert.strictEqual(await page.locator("#goals .card.done").count(), 3);
+  // Tout est validé : le raccourci le dit au lieu de ne rien faire
+  await page.goto(url + "?action=guided");
+  assert.match(await page.locator("#toastMsg").innerText(), /tout est déjà validé/);
+});
+
+for (const accent of ["blue", "purple", "pink"]) {
+  for (const scheme of ["light", "dark"]) {
+    test(`accessibilité (axe) – couleur ${accent}, thème ${scheme}`, async (t) => {
+      const { page } = await open(t, { colorScheme: scheme });
+      await page.evaluate((a) => { const s = JSON.parse(localStorage.getItem("flammesport:v1") || "null") || window.Logic.freshState(); s.settings.accent = a; localStorage.setItem("flammesport:v1", JSON.stringify(s)); }, accent);
+      await page.reload();
+      await page.click('[data-id="pompes"] [data-act="finish"]');
+      await page.waitForTimeout(300);
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      const msg = violations.map((v) => `${v.id} (${v.nodes.length}) : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+      assert.deepStrictEqual(msg, [], `${accent} ${scheme}`);
+    });
+  }
+}
+
 for (const scheme of ["light", "dark"]) {
   test(`accessibilité (axe) – thème ${scheme}`, async (t) => {
     const { page } = await open(t, { colorScheme: scheme });

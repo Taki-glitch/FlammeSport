@@ -17,6 +17,23 @@
   const locale = lang === "fr" ? "fr-FR" : "en-GB";
 
   const EN = {
+    "Couleur": "Colour",
+    "Vert": "Green",
+    "Bleu": "Blue",
+    "Violet": "Purple",
+    "Rose": "Pink",
+    "Sons de célébration": "Celebration sounds",
+    "↺ Comme hier": "↺ Same as yesterday",
+    "↺ {n} {goals} recopiés de la veille": "↺ {n} {goals} copied from yesterday",
+    "exercice": "exercise",
+    "exercices": "exercises",
+    "💪 Bien joué ! {n} {days} de suite": "💪 Nice one! {n} {days} in a row",
+    "⚡ Encore une de plus ! {n} {days} de suite": "⚡ One more in the bag! {n} {days} in a row",
+    "🌟 Régulier comme une horloge : {n} {days} de suite": "🌟 Steady as clockwork: {n} {days} in a row",
+    "👏 {name} : c'est fait !": "👏 {name}: done!",
+    "🎯 {name} : dans le mille !": "🎯 {name}: right on target!",
+    "ressenti : {mood}": "mood: {mood}",
+    "Rien à faire : tout est déjà validé 🎉": "Nothing to do: everything is already done 🎉",
     "Bouclier : sauve ta série un jour manqué. +1 tous les {every} jours de suite (max {max}).": "Shield: saves your streak on a missed day. +1 every {every} days in a row (max {max}).",
     "🔥 Ta série de {n} {days} est en danger ! Encore {left} {goals} aujourd'hui.": "🔥 Your streak of {n} {days} is in danger! {left} {goals} left today.",
     "Un bouclier ❄️ la protégera si tu manques.": "A shield ❄️ will protect it if you miss.",

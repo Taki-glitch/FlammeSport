@@ -13,6 +13,14 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v6**
+- **« ↺ Comme hier »** : recopie en un clic les valeurs de la veille quand la journée est encore vide (annulable)
+- **Raccourcis sur l'icône** (appui long sur l'appli installée) : Séance guidée, Tout valider, Statistiques
+- **Ressenti dans le calendrier** : l'émoji du jour s'affiche dans la case
+- **Messages d'encouragement variés** à chaque objectif et journée validés
+- **Couleur au choix** (vert, bleu, violet, rose), contrastes vérifiés en clair et en sombre
+- **Sons de célébration** facultatifs (désactivés par défaut, synthétisés : aucun fichier)
+
 **Nouveautés v5**
 - **Séance guidée** : enchaîne les exercices du jour pas encore faits (une étape par série pour les « séries × reps »), avec échauffement de 2 min facultatif et repos réglable entre chaque étape. Chronomètre intégré pour la planche ; écran maintenu allumé. Tout est enregistré en une fois à la fermeture (annulable), et seulement ce qui a vraiment été fait si tu t'arrêtes avant la fin.
 - **Records personnels** : meilleur jour de chaque exercice dans l'onglet Stats, et message « 🏅 Record perso » quand tu le bats (le tout premier jour n'est pas un record)
