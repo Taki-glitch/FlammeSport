@@ -556,3 +556,111 @@ test("aller-retour v4 : programme, pause, séries et cibles par jour survivent",
   const again = L.sanitizeState(JSON.parse(JSON.stringify(s)));
   assert.deepStrictEqual(again, s);
 });
+
+/* ===================== v5 ===================== */
+
+test("bestDay : meilleur jour, premier en cas d'égalité, ignore un jour donné", () => {
+  const s = state([daily("a", 10)]);
+  L.setValue(s, "2026-12-01", "a", 20);
+  L.setValue(s, "2026-12-05", "a", 35);
+  L.setValue(s, "2026-12-09", "a", 35);
+  assert.deepStrictEqual(L.bestDay(s, "a"), { key: "2026-12-05", value: 35 });
+  assert.deepStrictEqual(L.bestDay(s, "a", "2026-12-05"), { key: "2026-12-09", value: 35 });
+  assert.strictEqual(L.bestDay(s, "zzz"), null);
+});
+
+test("isRecord : il faut battre un record existant, la première fois n'en est pas un", () => {
+  const s = state([daily("a", 10)]);
+  L.setValue(s, "2026-12-01", "a", 20);
+  assert.strictEqual(L.isRecord(s, "2026-12-01", "a"), false); // seul jour enregistré
+  L.setValue(s, "2026-12-02", "a", 20);
+  assert.strictEqual(L.isRecord(s, "2026-12-02", "a"), false); // égalité
+  L.setValue(s, "2026-12-03", "a", 21);
+  assert.strictEqual(L.isRecord(s, "2026-12-03", "a"), true);
+  assert.strictEqual(L.isRecord(s, "2026-12-04", "a"), false); // rien ce jour-là
+});
+
+test("records : un par exercice quotidien actif", () => {
+  const s = state([daily("a", 10), daily("b", 5)]);
+  L.setValue(s, "2026-12-01", "a", 12);
+  const r = L.records(s, MON);
+  assert.deepStrictEqual(r.map((x) => x.goalId), ["a", "b"]);
+  assert.deepStrictEqual(r[0].best, { key: "2026-12-01", value: 12 });
+  assert.strictEqual(r[1].best, null);
+});
+
+test("yearGrid : 53 semaines de 7 jours, se termine par la semaine en cours", () => {
+  const s = state([daily("a", 1)]);
+  doneOn(s, ["2026-12-10", "2026-12-11"]);
+  const g = L.yearGrid(s, "2026-12-16"); // mercredi
+  assert.strictEqual(g.length, 53);
+  assert.ok(g.every((c) => c.length === 7));
+  assert.strictEqual(g[52][0].key, "2026-12-14");        // lundi de la semaine en cours
+  assert.strictEqual(g[52][2].key, "2026-12-16");
+  assert.strictEqual(g[52][3].status, "future");         // jeudi : à venir
+  assert.strictEqual(g[0][0].key, L.addDays("2026-12-14", -7 * 52));
+  assert.deepStrictEqual(L.yearSummary(g), { done: 2, frozen: 0 });
+});
+
+test("backupDue : jamais exporté, ancien export, report", () => {
+  const s = state([daily("a", 1)]);
+  assert.strictEqual(L.backupDue(s, MON).due, false);            // pas de données
+  doneOn(s, ["2026-12-01", "2026-12-02", "2026-12-03"]);
+  assert.strictEqual(L.backupDue(s, "2026-12-05").due, false);   // moins de 7 jours d'usage
+  assert.deepStrictEqual(L.backupDue(s, "2026-12-10"), { due: true, days: null });
+  L.markExported(s, "2026-12-10");
+  assert.strictEqual(L.backupDue(s, "2026-12-20").due, false);   // 10 jours
+  assert.deepStrictEqual(L.backupDue(s, "2026-12-24"), { due: true, days: 14 });
+  L.snoozeExport(s, "2026-12-24", 7);
+  assert.strictEqual(L.backupDue(s, "2026-12-30").due, false);   // reporté jusqu'au 31
+  assert.strictEqual(L.backupDue(s, "2026-12-31").due, true);
+  L.markExported(s, "2026-12-31");
+  assert.strictEqual(s.settings.exportSnoozedUntil, undefined);
+});
+
+test("le report d'export survit à l'enregistrement", () => {
+  const s = L.freshState();
+  s.settings.exportSnoozedUntil = "2026-12-30";
+  assert.strictEqual(L.sanitizeState(JSON.parse(JSON.stringify(s))).settings.exportSnoozedUntil, "2026-12-30");
+  s.settings.exportSnoozedUntil = "pas une date";
+  assert.strictEqual(L.sanitizeState(s).settings.exportSnoozedUntil, undefined);
+});
+
+test("buildSession : échauffement, étapes restantes, repos entre les exercices", () => {
+  const s = state([daily("a", 10), daily("b", 60, { unit: "s" }), daily("c", 5)]);
+  L.setValue(s, MON, "a", 4);   // reste 6
+  L.setValue(s, MON, "c", 5);   // déjà fait : exclu
+  const steps = L.buildSession(s, MON, { rest: 45 });
+  assert.deepStrictEqual(steps.map((x) => x.kind), ["warmup", "work", "rest", "work"]);
+  assert.strictEqual(steps[0].seconds, L.WARMUP_SECONDS);
+  assert.strictEqual(steps[1].amount, 6);
+  assert.strictEqual(steps[2].seconds, 45);
+  assert.strictEqual(steps[3].timed, true);
+  assert.strictEqual(steps[3].amount, 60);
+});
+
+test("buildSession : sans échauffement, sans repos, rien à faire → aucune étape", () => {
+  const s = state([daily("a", 10), daily("b", 5)]);
+  assert.deepStrictEqual(L.buildSession(s, MON, { warmup: false, rest: 0 }).map((x) => x.kind), ["work", "work"]);
+  L.setValue(s, MON, "a", 10); L.setValue(s, MON, "b", 5);
+  assert.deepStrictEqual(L.buildSession(s, MON), []);
+});
+
+test("buildSession : séries × reps = une étape par série restante", () => {
+  const s = state([daily("a", 30)]);
+  L.setGoalConfig(s.goals[0], MON, { sets: 3, reps: 10 });
+  L.setValue(s, MON, "a", 10); // une série déjà faite
+  const steps = L.buildSession(s, MON, { warmup: false, rest: 30 });
+  assert.deepStrictEqual(steps.map((x) => x.kind), ["work", "rest", "work"]);
+  assert.deepStrictEqual(steps.filter((x) => x.kind === "work").map((x) => [x.set, x.sets, x.amount]), [[2, 3, 10], [3, 3, 10]]);
+});
+
+test("buildSession : jour de pause ou de repos ; objectifs hebdo ignorés", () => {
+  const s = state([daily("a", 10, { days: [1] }), L.makeGoal({ id: "w", name: "W", unit: "km", target: 10, step: 1, mode: "weekly" }, "2026-01-01")]);
+  assert.deepStrictEqual(L.buildSession(s, MON), []); // lundi : « a » est prévu le mardi seulement
+});
+
+test("sessionTotals : additionne par exercice, ignore l'échauffement", () => {
+  assert.deepStrictEqual(L.sessionTotals([{ goalId: "a", amount: 10 }, { goalId: null, amount: 120 }, { goalId: "a", amount: 5.5 }, { goalId: "b", amount: 0 }]), { a: 15.5 });
+  assert.deepStrictEqual(L.sessionTotals(), {});
+});

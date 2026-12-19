@@ -200,6 +200,14 @@
     $("recapNudge").innerHTML = L.weekday(today) === 0 && viewKey === today
       ? `<div class="card"><b>${t("📋 Ton récap de la semaine est prêt")}</b> <button class="btn btn-link" data-goto="stats">${t("Voir")}</button></div>` : "";
 
+    // Rappel de sauvegarde (jamais exporté, ou export ancien)
+    const bk = L.backupDue(state, today);
+    $("backupNudge").innerHTML = bk.due && viewKey === today ? `
+      <div class="card"><b>💾 ${t("Pense à sauvegarder tes données")}</b>
+        <div class="card-sub">${bk.days === null ? t("Tu n'as encore jamais exporté de sauvegarde.") : t("Dernier export il y a {n} jours.", { n: bk.days })}</div>
+        <div class="row"><button class="btn btn-primary small" data-bk="export">${t("Exporter")}</button><button class="btn btn-ghost small" data-bk="later">${t("Plus tard")}</button></div>
+      </div>` : "";
+
     // Suggestions d'objectifs évolutifs (repliées par défaut s'il y en a plusieurs)
     const sugg = viewKey !== today ? [] : L.suggestions(state, today);
     const suggOpen = ui.suggestOpen === null ? sugg.length === 1 : ui.suggestOpen;
@@ -227,6 +235,9 @@
         <div class="card-sub">${t("Ta série est protégée : rien n'est attendu pendant ces jours.")}</div>
         ${viewKey === today ? `<button class="btn btn-secondary small" data-resume="1">${t("▶ Reprendre aujourd'hui")}</button>` : ""}`;
     }
+
+    // Séance guidée : proposée s'il reste des objectifs à faire (pas pendant une pause)
+    $("guidedBtn").hidden = !!pause || L.buildSession(state, viewKey, { warmup: false, rest: 0 }).length === 0;
 
     // Objectifs quotidiens
     const goals = L.goalsFor(state, viewKey);
@@ -329,6 +340,13 @@
       <div class="bar green" role="progressbar" aria-label="${esc(t("Progression vers le niveau {next}", { next: xp.level + 1 }))}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
       <div class="card-sub">${t("+10 XP par objectif, +20 par journée validée, +50 par défi ou objectif hebdo réussi")}</div></div>`;
     renderRecap();
+    const cols = L.yearGrid(state, today);
+    const ys = L.yearSummary(cols);
+    $("year").innerHTML = `<div class="card">
+      <div class="year" role="img" aria-label="${esc(t("{n} journées validées sur les 12 derniers mois", { n: ys.done }))}">${cols.map((c) => c.map((d) => `<i class="y-${d.status}${d.key === today ? " y-today" : ""}"></i>`).join("")).join("")}</div>
+      <div class="year-legend"><span><i class="y-done"></i> ${t("validé")}</span><span><i class="y-partial"></i> ${t("en cours")}</span><span><i class="y-frozen"></i> ${t("bouclier")}</span><span><i class="y-pause"></i> ${t("pause")}</span></div>
+      <div class="card-sub">${t("{n} journées validées sur les 12 derniers mois", { n: ys.done })}</div></div>`;
+    $("records").innerHTML = `<div class="card">${L.records(state, today).map((r) => `<div class="recap-row"><span>${esc(r.emoji)} ${esc(r.name)}</span><b>${r.best ? `${fmt(r.best.value)} ${esc(r.unit)} · ${esc(shortDate(r.best.key))}` : "—"}</b></div>`).join("") || `<p class="hint">${t("Aucun exercice pour le moment.")}</p>`}</div>`;
     $("charts").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
       const total = L.totalValue(state, g.id);
       const weeks = L.weeklyTotals(state, g.id, today, 8);
@@ -459,6 +477,7 @@
     const prevJSON = JSON.stringify(state.logs[key] || null);
     const before = snapshot();
     const streakBefore = sim.streak, levelBefore = L.xpInfo(state, today).level;
+    const recBefore = new Set(state.goals.filter((g) => L.isRecord(state, key, g.id)).map((g) => g.id));
     mutate();
     if (JSON.stringify(state.logs[key] || null) === prevJSON) return; // rien n'a changé (saisie annulée)
     save();
@@ -481,6 +500,8 @@
         : t("🔥 Journée du {date} validée !", { date: longDate(viewKey) });
     } else if (g) { confetti(60); msg = t("✅ {name} : objectif atteint !", { name: byId(g).name }); }
     else if (w) { confetti(120); msg = t("📅 {name} : objectif de la semaine atteint !", { name: byId(w).name }); }
+    const rec = state.goals.find((x) => x.mode !== "weekly" && L.isRecord(state, key, x.id) && !recBefore.has(x.id));
+    if (rec) { msg += " · 🏅 " + t("Record perso : {name} !", { name: rec.name }); if (!after.day) confetti(80); }
     const lv = L.xpInfo(state, today).level;
     if (lv > levelBefore) msg += " · ⭐ " + t("Niveau {n}", { n: lv });
     toast(msg, undo);
@@ -605,6 +626,114 @@
     change(() => L.addValue(state, key, g.id, amount), `+${fmt(amount)} ${g.unit} · ${g.name}`);
   });
   $("session").addEventListener("close", () => { clearInterval(sess.timer); sess.timer = null; sess.restEnd = 0; });
+
+
+  /* ---------- Séance guidée ---------- */
+  const gd = { key: null, steps: [], idx: 0, done: [], endAt: 0, running: false, timer: null, applied: true, lock: null };
+  const gdSet = (id, v) => { $(id).hidden = !v; };
+  function gdPhase(p) { gdSet("gdSetup", p === "setup"); gdSet("gdRun", p === "run"); gdSet("gdEnd", p === "end"); }
+
+  $("guidedBtn").addEventListener("click", () => {
+    gd.key = viewKey;
+    const work = L.buildSession(state, gd.key, { warmup: false, rest: 0 });
+    $("gdSummary").textContent = t("{n} à faire : {list}", { n: work.length + " " + tn(work.length, "étape", "étapes"), list: [...new Set(work.map((w) => w.name))].join(", ") });
+    gdPhase("setup");
+    gd.applied = true; gd.done = []; gd.steps = [];
+    $("guided").showModal();
+  });
+
+  $("gdStart").addEventListener("click", () => {
+    gd.steps = L.buildSession(state, gd.key, { rest: Number($("gdRest").value), warmup: $("gdWarmup").checked });
+    gd.idx = 0; gd.done = []; gd.applied = false;
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then((l) => { gd.lock = l; }).catch(() => { /* refusé */ }); } catch (e) { /* ignoré */ }
+    gd.timer = setInterval(gdTick, 250);
+    gdPhase("run");
+    gdShow();
+  });
+
+  function gdShow() {
+    if (gd.idx >= gd.steps.length) { gdFinish(); return; }
+    const st = gd.steps[gd.idx];
+    gd.running = false;
+    $("gdProgress").textContent = t("Étape {i}/{n}", { i: gd.idx + 1, n: gd.steps.length });
+    gdSet("gdSkip", st.kind === "work");
+    if (st.kind === "work") {
+      $("gdEmoji").textContent = st.emoji;
+      $("gdName").textContent = st.sets ? `${st.name} · ${t("série {i}/{n}", { i: st.set, n: st.sets })}` : st.name;
+      $("gdBig").textContent = st.timed ? clock(st.amount * 1000) : `${fmt(st.amount)} ${st.unit}`;
+      $("gdHint").textContent = st.timed ? t("Appuie sur Démarrer quand tu es en position.") : t("Appuie sur Fait quand tu as terminé.");
+      $("gdDone").textContent = st.timed ? t("▶ Démarrer") : t("Fait ✓");
+    } else if (st.kind === "rest") {
+      const next = gd.steps.slice(gd.idx + 1).find((x) => x.kind === "work");
+      $("gdEmoji").textContent = "😮‍💨";
+      $("gdName").textContent = t("Repos");
+      $("gdHint").textContent = next ? t("Prochain : {name}", { name: next.name }) : "";
+      $("gdDone").textContent = t("Passer");
+      gd.endAt = Date.now() + st.seconds * 1000; gd.running = true;
+    } else {
+      $("gdEmoji").textContent = "🤸";
+      $("gdName").textContent = t("Échauffement");
+      $("gdHint").textContent = t("Mobilité des épaules, rotations de hanches, petits sauts, montées de genoux.");
+      $("gdDone").textContent = t("Passer");
+      gd.endAt = Date.now() + st.seconds * 1000; gd.running = true;
+    }
+    gdTick();
+  }
+
+  function gdTick() {
+    const st = gd.steps[gd.idx];
+    if (!st || !gd.running) return;
+    const left = gd.endAt - Date.now();
+    $("gdBig").textContent = clock(left + 999);
+    if (left <= 0) {
+      beep();
+      if (st.kind === "work") gdComplete(st.amount); else { gd.idx++; gdShow(); }
+    }
+  }
+
+  function gdComplete(amount) {
+    const st = gd.steps[gd.idx];
+    if (amount > 0) gd.done.push({ goalId: st.goalId, amount });
+    gd.idx++;
+    gdShow();
+  }
+
+  $("gdDone").addEventListener("click", () => {
+    const st = gd.steps[gd.idx];
+    if (!st) return;
+    if (st.kind !== "work") { gd.idx++; gdShow(); return; }
+    if (st.timed && !gd.running) { gd.endAt = Date.now() + st.amount * 1000; gd.running = true; $("gdDone").textContent = t("Fait ✓"); gdTick(); return; }
+    // exercice chronométré arrêté avant la fin : on compte le temps réellement tenu
+    const amount = st.timed ? Math.max(1, Math.round(st.amount - (gd.endAt - Date.now()) / 1000)) : st.amount;
+    gdComplete(Math.min(amount, st.amount));
+  });
+  $("gdSkip").addEventListener("click", () => { gd.idx++; gdShow(); });
+
+  function gdFinish() {
+    gd.running = false;
+    const totals = L.sessionTotals(gd.done);
+    const list = Object.entries(totals).map(([id, v]) => {
+      const g = state.goals.find((x) => x.id === id);
+      return `${g.name} +${fmt(v)} ${g.unit}`;
+    });
+    $("gdEndTitle").textContent = list.length ? t("Séance terminée ! 💪") : t("Séance terminée");
+    $("gdEndText").textContent = list.length ? list.join(" · ") : t("Aucun exercice validé cette fois.");
+    gdPhase("end");
+    if (list.length) confetti(100);
+  }
+  $("gdClose").addEventListener("click", () => $("guided").close());
+
+  // Fermeture (Terminer, ✕ ou Échap) : on enregistre ce qui a été fait, en une seule fois et annulable
+  $("guided").addEventListener("close", () => {
+    clearInterval(gd.timer); gd.timer = null; gd.running = false;
+    if (gd.lock) { gd.lock.release().catch(() => { /* ignoré */ }); gd.lock = null; }
+    if (gd.applied) return;
+    gd.applied = true;
+    const totals = L.sessionTotals(gd.done);
+    const ids = Object.keys(totals);
+    if (!ids.length) return;
+    change(() => ids.forEach((id) => L.addValue(state, gd.key, id, totals[id])), t("🏋️ Séance enregistrée"));
+  });
 
   /* ---------- Réglages ---------- */
   const dlg = $("settings");
@@ -837,14 +966,21 @@
   });
 
   /* ----- Export / import / reset ----- */
-  $("exportBtn").addEventListener("click", () => {
+  function doExport() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `flammesport-${today}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    state.settings.lastExport = today; save(); renderSettings();
+    L.markExported(state, today); save(); renderSettings(); render();
+  }
+  $("exportBtn").addEventListener("click", doExport);
+  $("backupNudge").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-bk]");
+    if (!b) return;
+    if (b.dataset.bk === "export") doExport();
+    else { L.snoozeExport(state, today, 7); save(); render(); toast(t("On t'en reparle dans 7 jours.")); }
   });
 
   /* ----- Partage de la série (image) ----- */

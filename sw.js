@@ -1,6 +1,6 @@
 /* Service worker : l'appli fonctionne hors-ligne.
  * Incrémente CACHE à chaque déploiement : c'est ce changement qui déclenche le bandeau « Nouvelle version ». */
-const CACHE = "flammesport-v4";
+const CACHE = "flammesport-v5";
 const FILES = [
   "./", "index.html", "manifest.webmanifest",
   "src/style.css", "src/i18n.js", "src/logic.js", "src/app.js",

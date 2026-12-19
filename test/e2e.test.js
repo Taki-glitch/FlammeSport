@@ -510,3 +510,136 @@ for (const scheme of ["light", "dark"]) {
     await check("palier");
   });
 }
+
+/* ===================== v5 ===================== */
+
+test("séance guidée : étapes, repos, exercice chronométré, enregistrement unique et annulable", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click("#guidedBtn");
+  assert.match(await page.locator("#gdSummary").innerText(), /3 étapes à faire|3 étapes/);
+  await page.uncheck("#gdWarmup");
+  await page.selectOption("#gdRest", "30");
+  await page.click("#gdStart");
+  // Lundi : pompes, tractions, planche (la course est le mardi)
+  assert.match(await page.locator("#gdName").innerText(), /Pompes/);
+  assert.match(await page.locator("#gdBig").innerText(), /30/);
+  await page.click("#gdDone");                       // pompes faites
+  assert.match(await page.locator("#gdName").innerText(), /Repos/);
+  assert.match(await page.locator("#gdHint").innerText(), /Tractions/);
+  await page.click("#gdDone");                       // on passe le repos
+  assert.match(await page.locator("#gdName").innerText(), /Tractions/);
+  await page.click("#gdDone");
+  await page.click("#gdDone");                       // repos passé
+  assert.match(await page.locator("#gdName").innerText(), /Planche/);
+  await page.click("#gdDone");                       // démarre le chrono
+  await page.clock.fastForward(5 * 60 * 1000);       // largement assez : la planche se termine toute seule
+  await page.locator("#gdEnd").waitFor();
+  assert.match(await page.locator("#gdEndText").innerText(), /Pompes \+30/);
+  // Rien n'est enregistré avant la fermeture, puis tout d'un coup
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "0");
+  await page.click("#gdClose");
+  await page.locator("#toastUndo").waitFor();
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "1");
+  assert.strictEqual(await page.locator("#goals .card.done").count(), 3);
+  await page.click("#toastUndo");
+  assert.strictEqual(await page.locator("#goals .card.done").count(), 0);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("séance guidée : arrêt en cours = seulement ce qui a été fait", async (t) => {
+  const { page } = await open(t);
+  await page.click("#guidedBtn");
+  await page.uncheck("#gdWarmup");
+  await page.click("#gdStart");
+  await page.click("#gdDone");                       // pompes
+  await page.click("#gdDone");                       // repos
+  await page.click("#gdSkip");                       // tractions passées
+  await page.click("#guided .dlg-head button");      // ✕
+  await page.locator('#goals [data-id="pompes"] .card-sub', { hasText: /^30 \/ 30/ }).waitFor();
+  assert.match(await page.locator('#goals [data-id="tractions"] .card-sub').innerText(), /^0 \/ 10/);
+  assert.match(await page.locator('#goals [data-id="planche"] .card-sub').innerText(), /^0 \//);
+});
+
+test("séance guidée : l'échauffement est proposé et se passe", async (t) => {
+  const { page } = await open(t);
+  await page.click("#guidedBtn");
+  await page.click("#gdStart");
+  assert.match(await page.locator("#gdName").innerText(), /Échauffement/);
+  assert.match(await page.locator("#gdBig").innerText(), /02:0\d|01:5\d/);
+  await page.click("#gdDone");
+  assert.match(await page.locator("#gdName").innerText(), /Pompes/);
+});
+
+test("séance guidée : bouton absent quand tout est fait", async (t) => {
+  const { page } = await open(t);
+  assert.strictEqual(await page.locator("#guidedBtn").isVisible(), true);
+  await page.click("#finishAll");
+  assert.strictEqual(await page.locator("#guidedBtn").isHidden(), true);
+});
+
+test("record personnel : annoncé quand on bat son meilleur jour, listé dans les stats", async (t) => {
+  const { page } = await open(t);
+  await seedOne(page, []);
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("flammesport:v1")); s.logs["2026-12-13"] = { pompes: 20 }; localStorage.setItem("flammesport:v1", JSON.stringify(s)); });
+  await page.reload();
+  const plus = page.locator('[data-id="pompes"] [data-act="plus"]');
+  for (let i = 0; i < 4; i++) await plus.click();    // 20 : égalité, pas de record
+  assert.doesNotMatch(await page.locator("#toastMsg").innerText(), /Record/);
+  await plus.click();                                // 25 : record !
+  assert.match(await page.locator("#toastMsg").innerText(), /Record perso : Pompes/);
+  await page.click('.nav [data-tab="stats"]');
+  assert.match(await page.locator("#records").innerText(), /25 rép\./);
+});
+
+test("vue année : 53 semaines, jours validés comptés", async (t) => {
+  const { page } = await open(t);
+  await seedOne(page, ["2026-12-11", "2026-12-12", "2026-12-13"]);
+  await page.reload();
+  await page.click('.nav [data-tab="stats"]');
+  assert.strictEqual(await page.locator("#year .year i").count(), 53 * 7);
+  assert.strictEqual(await page.locator("#year .year i.y-done").count(), 3);
+  assert.match(await page.locator("#year .year").getAttribute("aria-label"), /^3 journées validées/);
+  assert.strictEqual(await page.locator("#year .year i.y-today").count(), 1);
+});
+
+test("rappel de sauvegarde : s'affiche, se reporte, disparaît après un export", async (t) => {
+  const { page } = await open(t);
+  assert.strictEqual(await page.locator("#backupNudge .card").count(), 0);        // données vides : pas de rappel
+  await seedOne(page, ["2026-11-01", "2026-11-02", "2026-11-03"]);
+  await page.reload();
+  await page.locator("#backupNudge .card").waitFor();
+  assert.match(await page.locator("#backupNudge").innerText(), /jamais exporté/);
+  await page.click('[data-bk="later"]');
+  assert.strictEqual(await page.locator("#backupNudge .card").count(), 0);
+  await page.reload();
+  assert.strictEqual(await page.locator("#backupNudge .card").count(), 0);        // reporté de 7 jours
+  // Après le délai, il revient ; un export le fait disparaître
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("flammesport:v1")); delete s.settings.exportSnoozedUntil; localStorage.setItem("flammesport:v1", JSON.stringify(s)); });
+  await page.reload();
+  await page.locator("#backupNudge .card").waitFor();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click('[data-bk="export"]')]);
+  assert.match(download.suggestedFilename(), /^flammesport-2026-12-14\.json$/);
+  await page.locator("#backupNudge .card").waitFor({ state: "detached" });
+});
+
+for (const scheme of ["light", "dark"]) {
+  test(`accessibilité (axe) – nouveautés v5, thème ${scheme}`, async (t) => {
+    const { page } = await open(t, { colorScheme: scheme });
+    const check = async (label) => {
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+      const msg = violations.map((v) => `${v.id} (${v.nodes.length}) : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+      assert.deepStrictEqual(msg, [], `${label} [${scheme}]`);
+    };
+    await seedOne(page, ["2026-11-01", "2026-11-02", "2026-11-03", "2026-12-12"]);
+    await page.reload();
+    await page.locator("#backupNudge .card").waitFor();
+    await check("aujourd'hui + rappel + bouton séance");
+    await page.click('.nav [data-tab="stats"]');
+    await check("stats : année et records");
+    await page.click('.nav [data-tab="today"]');
+    await page.click("#guidedBtn"); await check("séance : préparation");
+    await page.click("#gdStart"); await check("séance : échauffement");
+    await page.click("#gdDone"); await check("séance : exercice");
+    await page.click("#gdDone"); await page.locator("#gdEnd").waitFor(); await check("séance : fin");
+  });
+}

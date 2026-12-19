@@ -39,12 +39,14 @@
       <div class="stats" id="stats"></div>
       <div id="progress"></div>
       <div id="recapNudge"></div>
+      <div id="backupNudge"></div>
       <div id="suggestions"></div>
       <div class="title-row">
         <h2 class="section-title" id="dayTitle">Aujourd'hui</h2>
         <button class="btn btn-link" id="backToday" hidden data-t>↩ Aujourd'hui</button>
       </div>
       <div class="card pause-card" id="pauseMsg" hidden></div>
+      <button class="btn btn-orange btn-block guided-btn" id="guidedBtn" hidden data-t>▶ Séance guidée</button>
       <div id="goals" class="goals"></div>
       <button class="btn btn-secondary btn-block" id="finishAll" hidden data-t>✅ Tout valider</button>
       <p class="rest-msg" id="restMsg" hidden data-t>😴 Jour de repos : aucun objectif quotidien prévu.</p>
@@ -67,9 +69,13 @@
     <section id="tab-stats" class="tab" aria-label="Statistiques" data-ta="aria-label" hidden>
       <div id="levelCard"></div>
       <div class="stats" id="statsBig"></div>
+      <h3 class="sub-title" data-t>Les 12 derniers mois</h3>
+      <div id="year"></div>
       <button class="btn btn-secondary btn-block" id="shareBtn" data-t>📤 Partager ma série</button>
       <h3 class="sub-title" data-t>📋 Récap de la semaine dernière</h3>
       <div id="recap"></div>
+      <h3 class="sub-title" data-t>🏅 Records personnels</h3>
+      <div id="records"></div>
       <h3 class="sub-title" data-t>Évolution</h3>
       <div id="charts"></div>
     </section>
@@ -198,6 +204,38 @@
       <button class="btn btn-secondary" data-rest="120">2 min</button>
     </div>
     <div class="big small" id="restDisplay" role="timer" aria-label="Temps de repos restant" data-ta="aria-label"></div>
+  </dialog>
+
+  <!-- Séance guidée -->
+  <dialog id="guided" aria-labelledby="gdTitle">
+    <form method="dialog" class="dlg-head">
+      <h2 id="gdTitle" data-t>Séance guidée</h2>
+      <button class="icon-btn" aria-label="Fermer" data-ta="aria-label">✕</button>
+    </form>
+    <div id="gdSetup">
+      <p class="hint" id="gdSummary"></p>
+      <label class="check"><input type="checkbox" id="gdWarmup" checked><span data-t>Échauffement de 2 minutes</span></label>
+      <label class="field-inline" for="gdRest"><span data-t>Repos entre les exercices</span>
+        <select id="gdRest"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="90">90 s</option><option value="120">2 min</option></select>
+      </label>
+      <button class="btn btn-primary btn-block" id="gdStart" data-t>▶ Commencer</button>
+    </div>
+    <div id="gdRun" hidden>
+      <p class="hint center" id="gdProgress"></p>
+      <div class="gd-emoji" id="gdEmoji" aria-hidden="true"></div>
+      <h3 class="center" id="gdName"></h3>
+      <div class="big" id="gdBig"></div>
+      <p class="hint center" id="gdHint"></p>
+      <div class="row center">
+        <button class="btn btn-ghost" id="gdSkip" data-t>Passer</button>
+        <button class="btn btn-primary" id="gdDone"></button>
+      </div>
+    </div>
+    <div id="gdEnd" hidden>
+      <h3 class="center" id="gdEndTitle"></h3>
+      <p class="hint center" id="gdEndText"></p>
+      <button class="btn btn-primary btn-block" id="gdClose" data-t>Terminer</button>
+    </div>
   </dialog>
 
   <!-- Accueil guidé -->

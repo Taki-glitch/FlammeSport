@@ -450,3 +450,24 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
   .milestone[open] .ms-flame, .milestone[open] .ms-num, .milestone[open] .ms-sparks i { animation: none; opacity: 1; }
   .milestone[open] .ms-sparks i { opacity: 0; }
 }
+
+/* ---------- v5 : séance guidée, année, records ---------- */
+.guided-btn { margin-bottom: 12px; }
+.guided-btn[hidden] { display: none; }
+.gd-emoji { font-size: 72px; text-align: center; line-height: 1.2; }
+#guided h3.center { text-align: center; margin: 4px 0; }
+#guided .big { margin: 8px 0; }
+.year {
+  display: grid; grid-template-columns: repeat(53, 1fr); grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column; gap: 2px;
+}
+.year i, .year-legend i { display: block; aspect-ratio: 1; border-radius: 2px; background: var(--bar-bg); }
+.year .y-done, .year-legend .y-done { background: #58cc02; }
+.year .y-partial, .year-legend .y-partial { background: #b7e08a; }
+.year .y-frozen, .year-legend .y-frozen { background: #1cb0f6; }
+.year .y-pause, .year-legend .y-pause { background: #9ad0ee; }
+.year .y-future { background: transparent; }
+.year .y-today { outline: 2px solid var(--blue); outline-offset: -1px; }
+.year-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 6px; font-size: 12px; color: var(--muted); }
+.year-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.year-legend i { width: 12px; height: 12px; aspect-ratio: auto; }
