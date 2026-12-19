@@ -580,7 +580,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", reminder: { enabled: false, time: "19:00" } } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", sounds: false, reminder: { enabled: false, time: "19:00" } } };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -662,6 +662,8 @@
     const r = rs.reminder || {};
     const settings = {
       theme: ["auto", "light", "dark"].includes(rs.theme) ? rs.theme : "auto",
+      accent: ACCENTS.includes(rs.accent) ? rs.accent : "green",
+      sounds: !!rs.sounds,
       reminder: {
         enabled: !!r.enabled,
         time: /^\d{2}:\d{2}$/.test(r.time) ? r.time : "19:00",
@@ -674,6 +676,33 @@
     const snooze = cleanKey(rs.exportSnoozedUntil, null);
     if (snooze) settings.exportSnoozedUntil = snooze;
     return { version: STATE_VERSION, goals, logs, notes, pauses, settings };
+  }
+
+  /* ---------- v6 : « comme hier », couleurs ---------- */
+
+  const ACCENTS = ["green", "blue", "purple", "pink"];
+
+  /** Valeurs d'un autre jour que l'on pourrait recopier sur `toKey` : { goalId: valeur } pour les objectifs quotidiens prévus ce jour-là. */
+  function copyableFrom(state, fromKey, toKey) {
+    const out = {};
+    for (const g of goalsFor(state, toKey)) {
+      const v = getValue(state, fromKey, g.id);
+      if (v > 0) out[g.id] = v;
+    }
+    return out;
+  }
+  /** « Comme hier » : proposé seulement si le jour est encore vide et que la veille a des valeurs à recopier. */
+  function canCopyYesterday(state, key) {
+    const day = state.logs[key];
+    if (day && Object.values(day).some((v) => v > 0)) return false;
+    return Object.keys(copyableFrom(state, addDays(key, -1), key)).length > 0;
+  }
+  /** Recopie les valeurs de la veille sur `key`. Renvoie le nombre d'exercices recopiés. */
+  function copyYesterday(state, key) {
+    if (!canCopyYesterday(state, key)) return 0;
+    const vals = copyableFrom(state, addDays(key, -1), key);
+    Object.entries(vals).forEach(([id, v]) => setValue(state, key, id, v));
+    return Object.keys(vals).length;
   }
 
   /* ---------- v5 : records, année, rappel d'export, séance guidée ---------- */
@@ -786,6 +815,7 @@
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
+    ACCENTS, copyableFrom, canCopyYesterday, copyYesterday,
     bestDay, isRecord, records, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,

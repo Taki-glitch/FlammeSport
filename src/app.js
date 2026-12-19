@@ -40,8 +40,10 @@
     const th = state.settings.theme;
     const root = document.documentElement;
     if (th === "light" || th === "dark") root.dataset.theme = th; else delete root.dataset.theme;
+    const ac = state.settings.accent;
+    if (ac && ac !== "green") root.dataset.accent = ac; else delete root.dataset.accent;
     const dark = th === "dark" || (th !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#121212" : "#58cc02");
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#121212" : ({ green: "#58cc02", blue: "#1cb0f6", purple: "#a56cff", pink: "#ff6b9d" }[ac] || "#58cc02"));
   }
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
 
@@ -116,6 +118,25 @@
       if (++frames < 110) requestAnimationFrame(tick);
       else ctx.clearRect(0, 0, cv.width, cv.height);
     })();
+  }
+
+  /* Sons de célébration (facultatifs, désactivés par défaut) : de courtes notes synthétisées, aucun fichier. */
+  function chime(kind) {
+    if (!state.settings.sounds) return;
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = kind === "day" ? [523.25, 659.25, 783.99, 1046.5] : [659.25, 880];
+      notes.forEach((f, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = "triangle"; o.frequency.value = f;
+        o.connect(g); g.connect(ac.destination);
+        const t0 = ac.currentTime + i * 0.12;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+        o.start(t0); o.stop(t0 + 0.4);
+      });
+    } catch (e) { /* pas de son */ }
   }
 
   /* ---------- Rendu ---------- */
@@ -237,6 +258,7 @@
     }
 
     // Séance guidée : proposée s'il reste des objectifs à faire (pas pendant une pause)
+    $("copyYesterday").hidden = !!pause || !L.canCopyYesterday(state, viewKey);
     $("guidedBtn").hidden = !!pause || L.buildSession(state, viewKey, { warmup: false, rest: 0 }).length === 0;
 
     // Objectifs quotidiens
@@ -308,7 +330,9 @@
     const head = DAY_LETTERS.map((l) => `<div class="wd" aria-hidden="true">${l}</div>`).join("");
     const cells = L.monthGrid(state, cal.y, cal.m, today).flat().map((c) => {
       const { cls, label, d } = dayButton(c.key, c.status, c.inMonth ? "" : "out");
-      return `<button class="${cls}" data-key="${c.key}" aria-label="${esc(label)}" ${c.status === "future" ? "disabled" : ""}><div class="dot"><small aria-hidden="true">${d.getDate()}</small><span aria-hidden="true">${ICONS[c.status]}</span></div></button>`;
+      const mood = L.getNote(state, c.key).mood;
+      const lbl = mood ? `${label} · ${t("ressenti : {mood}", { mood: t(MOOD_LABELS[mood - 1]) })}` : label;
+      return `<button class="${cls}" data-key="${c.key}" aria-label="${esc(lbl)}" ${c.status === "future" ? "disabled" : ""}><div class="dot"><small aria-hidden="true">${d.getDate()}</small><span aria-hidden="true">${ICONS[c.status]}</span>${mood ? `<span class="mood" aria-hidden="true">${MOODS[mood - 1]}</span>` : ""}</div></button>`;
     }).join("");
     $("cal").innerHTML = head + cells;
   }
@@ -425,7 +449,7 @@
     if (!b) return;
     const m = Number(b.dataset.mood);
     L.setNote(state, viewKey, { mood: L.getNote(state, viewKey).mood === m ? 0 : m });
-    save(); renderNotes();
+    save(); renderNotes(); renderCalendar();
   });
   $("notes").addEventListener("input", (e) => {
     if (e.target.id === "noteText") { L.setNote(state, viewKey, { text: e.target.value }); save(); }
@@ -494,11 +518,19 @@
     const g = [...after.goals].find((id) => !before.goals.has(id));
     const w = [...after.weekly].find((id) => !before.weekly.has(id));
     if (after.day && !before.day) {
-      confetti(160);
-      msg = viewKey === today
-        ? t("🔥 Journée validée ! {n} {days} de suite", { n: sim.streak, days: tn(sim.streak, "jour", "jours") })
-        : t("🔥 Journée du {date} validée !", { date: longDate(viewKey) });
-    } else if (g) { confetti(60); msg = t("✅ {name} : objectif atteint !", { name: byId(g).name }); }
+      confetti(160); chime("day");
+      const dp = { n: sim.streak, days: tn(sim.streak, "jour", "jours") };
+      const dayMsgs = [
+        t("🔥 Journée validée ! {n} {days} de suite", dp), t("💪 Bien joué ! {n} {days} de suite", dp),
+        t("⚡ Encore une de plus ! {n} {days} de suite", dp), t("🌟 Régulier comme une horloge : {n} {days} de suite", dp),
+      ];
+      msg = viewKey === today ? dayMsgs[sim.streak % dayMsgs.length] : t("🔥 Journée du {date} validée !", { date: longDate(viewKey) });
+    } else if (g) {
+      confetti(60); chime("goal");
+      const gp = { name: byId(g).name };
+      const goalMsgs = [t("✅ {name} : objectif atteint !", gp), t("👏 {name} : c'est fait !", gp), t("🎯 {name} : dans le mille !", gp)];
+      msg = goalMsgs[after.goals.size % goalMsgs.length];
+    }
     else if (w) { confetti(120); msg = t("📅 {name} : objectif de la semaine atteint !", { name: byId(w).name }); }
     const rec = state.goals.find((x) => x.mode !== "weekly" && L.isRecord(state, key, x.id) && !recBefore.has(x.id));
     if (rec) { msg += " · 🏅 " + t("Record perso : {name} !", { name: rec.name }); if (!after.day) confetti(80); }
@@ -506,7 +538,7 @@
     if (lv > levelBefore) msg += " · ⭐ " + t("Niveau {n}", { n: lv });
     toast(msg, undo);
     const ms = L.milestoneCrossed(streakBefore, sim.streak);
-    if (ms) showMilestone(ms);
+    if (ms) { chime("day"); showMilestone(ms); }
   }
 
   $("goals").addEventListener("click", onCard);
@@ -534,6 +566,12 @@
       }
     }, label);
   }
+
+  $("copyYesterday").addEventListener("click", () => {
+    const key = viewKey;
+    const n = Object.keys(L.copyableFrom(state, L.addDays(key, -1), key)).length;
+    change(() => L.copyYesterday(state, key), t("↺ {n} {goals} recopiés de la veille", { n, goals: tn(n, "exercice", "exercices") }));
+  });
 
   $("finishAll").addEventListener("click", () => {
     const key = viewKey;
@@ -803,6 +841,8 @@
     $("remindOn").checked = r.enabled;
     $("remindTime").value = r.time;
     $("themeSel").value = state.settings.theme;
+    $("accentSel").value = state.settings.accent;
+    $("soundsOn").checked = state.settings.sounds;
     $("langSel").value = I.pref;
     $("templateSel").innerHTML = L.TEMPLATES.map((tp, i) => `<option value="${i}">${esc(tp.emoji)} ${esc(t(tp.name))} (${fmt(tp.target)} ${esc(t(tp.unit))})</option>`).join("");
     $("programSel").innerHTML = L.PROGRAMS.map((p, i) => `<option value="${i}">${esc(p.goal.emoji)} ${esc(t(p.name))}</option>`).join("");
@@ -817,6 +857,8 @@
   }
 
   $("themeSel").addEventListener("change", (e) => { state.settings.theme = e.target.value; save(); applyTheme(); });
+  $("accentSel").addEventListener("change", (e) => { state.settings.accent = e.target.value; save(); applyTheme(); });
+  $("soundsOn").addEventListener("change", (e) => { state.settings.sounds = e.target.checked; save(); if (e.target.checked) chime("goal"); });
   $("langSel").addEventListener("change", (e) => { I.setPref(e.target.value); location.reload(); });
 
   $("addTemplate").addEventListener("click", () => {
@@ -1182,4 +1224,20 @@
   render();
   tick();
   maybeOnboard();
+
+  /* Raccourcis de l'icône (appui long) : /?action=guided | finish | stats */
+  (function handleShortcut() {
+    const a = new URLSearchParams(location.search).get("action");
+    if (!a) return;
+    try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignoré */ }
+    if ($("onboard").open) return;
+    if (a === "stats") { showTab("stats"); return; }
+    if (a === "guided" && !$("guidedBtn").hidden) { $("guidedBtn").click(); return; }
+    if (a === "finish") {
+      const one = document.querySelector('#goals [data-act="finish"]');
+      if (!$("finishAll").hidden) { $("finishAll").click(); return; }
+      if (one) { one.click(); return; }
+    }
+    toast(t("Rien à faire : tout est déjà validé 🎉"));
+  })();
 })();

@@ -664,3 +664,41 @@ test("sessionTotals : additionne par exercice, ignore l'échauffement", () => {
   assert.deepStrictEqual(L.sessionTotals([{ goalId: "a", amount: 10 }, { goalId: null, amount: 120 }, { goalId: "a", amount: 5.5 }, { goalId: "b", amount: 0 }]), { a: 15.5 });
   assert.deepStrictEqual(L.sessionTotals(), {});
 });
+
+/* ===================== v6 ===================== */
+
+test("« comme hier » : proposé si le jour est vide et la veille remplie", () => {
+  const s = state([daily("a", 10), daily("b", 5)]);
+  L.setValue(s, "2026-12-13", "a", 7);
+  assert.strictEqual(L.canCopyYesterday(s, MON), true);
+  assert.deepStrictEqual(L.copyableFrom(s, "2026-12-13", MON), { a: 7 });
+  assert.strictEqual(L.copyYesterday(s, MON), 1);
+  assert.strictEqual(L.getValue(s, MON, "a"), 7);
+  assert.strictEqual(L.canCopyYesterday(s, MON), false); // déjà rempli : plus proposé
+  assert.strictEqual(L.copyYesterday(s, MON), 0);        // et sans effet
+});
+
+test("« comme hier » : rien à recopier = pas proposé", () => {
+  const s = state([daily("a", 10)]);
+  assert.strictEqual(L.canCopyYesterday(s, MON), false);
+});
+
+test("« comme hier » : ne recopie pas les exercices non prévus ce jour-là", () => {
+  const g = daily("a", 10);
+  L.setGoalConfig(g, "2026-12-01", { days: [6] }); // dimanche seulement
+  const s = state([g]);
+  L.setValue(s, "2026-12-13", "a", 10);             // dimanche
+  assert.strictEqual(L.canCopyYesterday(s, MON), false); // lundi : pas prévu
+});
+
+test("réglages v6 : couleur et sons nettoyés / conservés", () => {
+  const s = L.sanitizeState({ goals: [], logs: {}, settings: { accent: "pink", sounds: true } });
+  assert.strictEqual(s.settings.accent, "pink");
+  assert.strictEqual(s.settings.sounds, true);
+  const bad = L.sanitizeState({ goals: [], logs: {}, settings: { accent: "<script>", sounds: "oui" } });
+  assert.strictEqual(bad.settings.accent, "green");
+  assert.strictEqual(bad.settings.sounds, true); // « oui » est vrai : seule la valeur booléenne compte
+  const fresh = L.freshState();
+  assert.strictEqual(fresh.settings.accent, "green");
+  assert.strictEqual(fresh.settings.sounds, false);
+});

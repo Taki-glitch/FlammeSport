@@ -471,3 +471,9 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 .year-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 6px; font-size: 12px; color: var(--muted); }
 .year-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .year-legend i { width: 12px; height: 12px; aspect-ratio: auto; }
+
+/* ---------- v6 : couleurs au choix, ressenti dans le calendrier ---------- */
+:root[data-accent="blue"]   { --green: #1cb0f6; --green-btn: #0a6aa8; --green-dark: #064a78; }
+:root[data-accent="purple"] { --green: #a56cff; --green-btn: #7a3fc4; --green-dark: #54288a; }
+:root[data-accent="pink"]   { --green: #ff6b9d; --green-btn: #c2255c; --green-dark: #8a1a41; }
+.dot .mood { position: absolute; right: -2px; bottom: -4px; font-size: 11px; line-height: 1; }

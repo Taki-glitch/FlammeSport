@@ -46,6 +46,7 @@
         <button class="btn btn-link" id="backToday" hidden data-t>↩ Aujourd'hui</button>
       </div>
       <div class="card pause-card" id="pauseMsg" hidden></div>
+      <button class="btn btn-secondary btn-block" id="copyYesterday" hidden data-t>↺ Comme hier</button>
       <button class="btn btn-orange btn-block guided-btn" id="guidedBtn" hidden data-t>▶ Séance guidée</button>
       <div id="goals" class="goals"></div>
       <button class="btn btn-secondary btn-block" id="finishAll" hidden data-t>✅ Tout valider</button>
@@ -138,6 +139,15 @@
         <option value="dark" data-t>Sombre</option>
       </select>
     </label>
+    <label class="field-inline" for="accentSel"><span data-t>Couleur</span>
+      <select id="accentSel">
+        <option value="green" data-t>Vert</option>
+        <option value="blue" data-t>Bleu</option>
+        <option value="purple" data-t>Violet</option>
+        <option value="pink" data-t>Rose</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="soundsOn"><span data-t>Sons de célébration</span></label>
     <label class="field-inline" for="langSel"><span data-t>Langue</span>
       <select id="langSel">
         <option value="auto" data-t>Automatique (appareil)</option>
