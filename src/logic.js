@@ -580,7 +580,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", sounds: false, reminder: { enabled: false, time: "19:00" } } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, reminder: { enabled: false, time: "19:00" } } };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -663,6 +663,7 @@
     const settings = {
       theme: ["auto", "light", "dark"].includes(rs.theme) ? rs.theme : "auto",
       accent: ACCENTS.includes(rs.accent) ? rs.accent : "green",
+      flame: FLAMES.some((f) => f.id === rs.flame) ? rs.flame : "classic",
       sounds: !!rs.sounds,
       reminder: {
         enabled: !!r.enabled,
@@ -681,6 +682,17 @@
   /* ---------- v6 : « comme hier », couleurs ---------- */
 
   const ACCENTS = ["green", "blue", "purple", "pink"];
+
+  /** Flammes à débloquer avec le record de série (les seuils sont ceux de paliers existants). */
+  const FLAMES = [
+    { id: "classic", days: 0, name: "Flamme classique" },
+    { id: "blue", days: 7, name: "Flamme bleue" },
+    { id: "violet", days: 30, name: "Flamme violette" },
+    { id: "green", days: 100, name: "Flamme verte" },
+  ];
+  const flameUnlocked = (id, best) => FLAMES.some((f) => f.id === id && best >= f.days);
+  /** Flamme affichée : le choix de l'utilisateur, ou la classique s'il n'est pas (ou plus) débloqué. */
+  const activeFlame = (state, best) => (flameUnlocked(state.settings.flame, best) ? state.settings.flame : "classic");
 
   /** Valeurs d'un autre jour que l'on pourrait recopier sur `toKey` : { goalId: valeur } pour les objectifs quotidiens prévus ce jour-là. */
   function copyableFrom(state, fromKey, toKey) {
@@ -815,7 +827,7 @@
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
-    ACCENTS, copyableFrom, canCopyYesterday, copyYesterday,
+    ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
     bestDay, isRecord, records, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,

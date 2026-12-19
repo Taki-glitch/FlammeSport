@@ -7,26 +7,38 @@ const I = require("../src/i18n.js");
 
 const vars = (s) => (s.match(/\{(\w+)\}/g) || []).sort().join(",");
 
-test("tous les textes du code ont une traduction anglaise", () => {
-  const missing = keys().filter((k) => !Object.prototype.hasOwnProperty.call(I.EN, k));
-  assert.deepStrictEqual(missing, []);
-});
+const ES = require("../src/i18n-es.js");
+const DE = require("../src/i18n-de.js");
+const DICTS = { en: I.EN, es: ES, de: DE };
 
-test("le dictionnaire ne contient pas de texte inutilisé (faute de frappe)", () => {
-  const used = new Set(keys());
-  const unused = Object.keys(I.EN).filter((k) => !used.has(k));
-  assert.deepStrictEqual(unused, []);
-});
+for (const [code, dict] of Object.entries(DICTS)) {
+  test(`${code} : tous les textes du code ont une traduction`, () => {
+    const missing = keys().filter((k) => !Object.prototype.hasOwnProperty.call(dict, k));
+    assert.deepStrictEqual(missing, []);
+  });
 
-test("les {variables} sont identiques en français et en anglais", () => {
-  const bad = Object.entries(I.EN).filter(([fr, en]) => vars(fr) !== vars(en)).map(([fr]) => fr);
-  assert.deepStrictEqual(bad, []);
-});
+  test(`${code} : pas de texte inutilisé (faute de frappe)`, () => {
+    const used = new Set(keys());
+    assert.deepStrictEqual(Object.keys(dict).filter((k) => !used.has(k)), []);
+  });
+
+  test(`${code} : les {variables} sont identiques au français`, () => {
+    const bad = Object.entries(dict).filter(([fr, tr]) => vars(fr) !== vars(tr)).map(([fr]) => fr);
+    assert.deepStrictEqual(bad, []);
+  });
+
+  test(`${code} : aucune traduction vide`, () => {
+    assert.deepStrictEqual(Object.entries(dict).filter(([, tr]) => !String(tr).trim()), []);
+  });
+}
 
 test("la langue : préférence, sinon langue de l'appareil", () => {
   assert.strictEqual(I.detect("auto", "fr-CA"), "fr");
   assert.strictEqual(I.detect("auto", "en-US"), "en");
-  assert.strictEqual(I.detect("auto", "de-DE"), "en");
+  assert.strictEqual(I.detect("auto", "de-DE"), "de");
+  assert.strictEqual(I.detect("auto", "es-MX"), "es");
+  assert.strictEqual(I.detect("auto", "it-IT"), "en");
+  assert.strictEqual(I.detect("es", "fr-FR"), "es");
   assert.strictEqual(I.detect("fr", "en-US"), "fr");
   assert.strictEqual(I.detect("en", "fr-FR"), "en");
 });

@@ -477,3 +477,9 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 :root[data-accent="purple"] { --green: #a56cff; --green-btn: #7a3fc4; --green-dark: #54288a; }
 :root[data-accent="pink"]   { --green: #ff6b9d; --green-btn: #c2255c; --green-dark: #8a1a41; }
 .dot .mood { position: absolute; right: -2px; bottom: -4px; font-size: 11px; line-height: 1; }
+
+/* ---------- v7 : flammes à débloquer ---------- */
+:root[data-flame="blue"] .streak-flame.lit, :root[data-flame="blue"] .ms-flame { filter: hue-rotate(190deg) saturate(1.3); }
+:root[data-flame="violet"] .streak-flame.lit, :root[data-flame="violet"] .ms-flame { filter: hue-rotate(250deg) saturate(1.3); }
+:root[data-flame="green"] .streak-flame.lit, :root[data-flame="green"] .ms-flame { filter: hue-rotate(90deg) saturate(1.4); }
+#msSub { white-space: pre-line; }

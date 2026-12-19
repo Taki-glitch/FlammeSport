@@ -1,4 +1,4 @@
-/* Traduction FR / EN.
+/* Traduction FR / EN / ES / DE (ES et DE sont dans i18n-es.js et i18n-de.js).
  * Les textes sources du code sont en français : la clé EST le texte français.
  * En français on renvoie la clé ; en anglais on cherche dans EN (à défaut : le français).
  * Les {variables} sont remplacées dans tous les cas. Le test `test/i18n.test.js` vérifie que
@@ -7,16 +7,31 @@
   "use strict";
   const LANG_KEY = "flammesport:lang";
 
+  const LANGS = ["fr", "en", "es", "de"];
+  const LOCALES = { fr: "fr-FR", en: "en-GB", es: "es-ES", de: "de-DE" };
   function detect(pref, nav) {
-    if (pref === "fr" || pref === "en") return pref;
-    return String(nav || "fr").toLowerCase().startsWith("fr") ? "fr" : "en";
+    if (LANGS.includes(pref)) return pref;
+    const l = String(nav || "fr").toLowerCase().slice(0, 2);
+    return LANGS.includes(l) ? l : "en";
   }
   let pref = "auto";
   try { pref = localStorage.getItem(LANG_KEY) || "auto"; } catch (e) { /* stockage indisponible */ }
   const lang = detect(pref, typeof navigator !== "undefined" ? navigator.language : "fr");
-  const locale = lang === "fr" ? "fr-FR" : "en-GB";
+  const locale = LOCALES[lang];
+  const DICTS = {};
 
   const EN = {
+    "Reviens sur FlammeSport pour continuer.": "Come back to FlammeSport to carry on.",
+    "🔓 Nouvelle flamme débloquée : {name}": "🔓 New flame unlocked: {name}",
+    "⏱ Repos terminé !": "⏱ Rest over!",
+    "⏱ Échauffement terminé !": "⏱ Warm-up over!",
+    "⏱ Temps écoulé !": "⏱ Time's up!",
+    "Flamme classique": "Classic flame",
+    "Flamme bleue": "Blue flame",
+    "Flamme violette": "Purple flame",
+    "Flamme verte": "Green flame",
+    "Flamme": "Flame",
+    "De nouvelles flammes se débloquent avec ton record de série (7, 30 et 100 jours).": "New flames unlock with your best streak (7, 30 and 100 days).",
     "Couleur": "Colour",
     "Vert": "Green",
     "Bleu": "Blue",
@@ -342,11 +357,15 @@
     "Terminer": "Finish",
   };
 
+  /** Enregistre un dictionnaire (clé = texte français). */
+  function register(code, dict) { DICTS[code] = dict; }
+
   function interpolate(str, params) {
     return params ? String(str).replace(/\{(\w+)\}/g, (m, k) => (k in params ? params[k] : m)) : String(str);
   }
   function t(key, params) {
-    const s = lang === "en" && Object.prototype.hasOwnProperty.call(EN, key) ? EN[key] : key;
+    const d = DICTS[lang];
+    const s = d && Object.prototype.hasOwnProperty.call(d, key) ? d[key] : key;
     return interpolate(s, params);
   }
   /** Singulier / pluriel : en français 0 et 1 sont singuliers, en anglais seul 1 l'est. */
@@ -377,7 +396,8 @@
     try { localStorage.setItem(LANG_KEY, p); } catch (e) { /* ignoré */ }
   }
 
-  const api = { lang, locale, pref, t, tn, applyDOM, setPref, detect, EN, interpolate };
+  register("en", EN);
+  const api = { lang, locale, pref, t, tn, applyDOM, setPref, detect, register, LANGS, EN, DICTS, interpolate };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.I18n = api;
 })(typeof window !== "undefined" ? window : globalThis);

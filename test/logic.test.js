@@ -702,3 +702,32 @@ test("réglages v6 : couleur et sons nettoyés / conservés", () => {
   assert.strictEqual(fresh.settings.accent, "green");
   assert.strictEqual(fresh.settings.sounds, false);
 });
+
+/* ===================== v7 ===================== */
+
+test("flammes : débloquées par le record de série", () => {
+  assert.strictEqual(L.flameUnlocked("classic", 0), true);
+  assert.strictEqual(L.flameUnlocked("blue", 6), false);
+  assert.strictEqual(L.flameUnlocked("blue", 7), true);
+  assert.strictEqual(L.flameUnlocked("violet", 29), false);
+  assert.strictEqual(L.flameUnlocked("green", 100), true);
+  assert.strictEqual(L.flameUnlocked("inconnue", 999), false);
+});
+
+test("flamme affichée : repli sur la classique si le choix n'est pas débloqué", () => {
+  const s = state([daily("a", 1)]);
+  s.settings.flame = "violet";
+  assert.strictEqual(L.activeFlame(s, 10), "classic");
+  assert.strictEqual(L.activeFlame(s, 30), "violet");
+});
+
+test("flammes : réglage nettoyé et conservé", () => {
+  assert.strictEqual(L.sanitizeState({ goals: [], logs: {}, settings: { flame: "blue" } }).settings.flame, "blue");
+  assert.strictEqual(L.sanitizeState({ goals: [], logs: {}, settings: { flame: "<b>" } }).settings.flame, "classic");
+  assert.strictEqual(L.freshState().settings.flame, "classic");
+});
+
+test("chaque flamme se débloque à un palier de série existant", () => {
+  const paliers = L.MILESTONES;
+  L.FLAMES.filter((f) => f.days > 0).forEach((f) => assert.ok(paliers.includes(f.days), `palier ${f.days}`));
+});
