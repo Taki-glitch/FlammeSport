@@ -4,6 +4,9 @@
   const STORAGE_KEY = "flammesport:v1"; // même clé que la v1 : les données sont migrées automatiquement
   const DAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
   const ICONS = { done: "🔥", partial: "•", frozen: "❄️", rest: "zz", none: "", future: "" };
+  const MOODS = ["😫", "😕", "🙂", "😄", "🤩"];
+  const MOOD_LABELS = ["Épuisé", "Difficile", "Correct", "Bien", "Excellent"];
+  const BACKUP_KEY = "flammesport:backups";
   const STATUS_LABEL = {
     done: "journée validée", partial: "en cours", frozen: "série sauvée par un bouclier",
     rest: "jour de repos", none: "rien de validé", future: "à venir",
@@ -21,6 +24,28 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* mode privé */ }
   }
 
+  function applyTheme() {
+    const t = state.settings.theme;
+    const root = document.documentElement;
+    if (t === "light" || t === "dark") root.dataset.theme = t; else delete root.dataset.theme;
+    const dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#121212" : "#58cc02");
+  }
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
+
+  /* Sauvegardes automatiques : une copie par jour (état au premier lancement du jour), 7 jours. */
+  function loadBackups() {
+    try { const b = JSON.parse(localStorage.getItem(BACKUP_KEY)); return Array.isArray(b) ? b : []; } catch (e) { return []; }
+  }
+  function snapshotBackup() {
+    if (!Object.keys(state.logs).length) return;
+    const list = loadBackups();
+    if (list.length && list[list.length - 1].date === today) return;
+    list.push({ date: today, data: JSON.stringify(state) });
+    while (list.length > 7) list.shift();
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify(list)); } catch (e) { /* stockage plein */ }
+  }
+
   let state = load();
   let today = L.dateKey(new Date());
   let viewKey = today;                 // jour affiché / modifié
@@ -28,6 +53,7 @@
   const nowD = new Date();
   let cal = { y: nowD.getFullYear(), m: nowD.getMonth() };
   let sim = L.simulate(state, today);
+  snapshotBackup();
 
   /* ---------- Utilitaires ---------- */
   const $ = (id) => document.getElementById(id);
@@ -74,6 +100,7 @@
   /* ---------- Rendu ---------- */
   function render() {
     sim = L.simulate(state, today);
+    applyTheme();
     renderHeader();
     renderBanner();
     renderToday();
@@ -126,6 +153,25 @@
       `<div class="stat"><b>${sim.best}</b><span>record 🏆</span></div>` +
       `<div class="stat"><b>${sim.total}</b><span>jours validés</span></div>`;
 
+    // Niveau (XP)
+    const xp = L.xpInfo(state, today);
+    $("xp").innerHTML = `<span>⭐ Niveau ${xp.level}</span>` +
+      `<div class="bar green" role="progressbar" aria-label="Progression vers le niveau ${xp.level + 1}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>` +
+      `<small>${xp.into} / ${xp.need} XP avant le niveau ${xp.level + 1}</small>`;
+
+    // Défi de la semaine
+    const ch = L.weekChallenge(state, today);
+    $("challenge").innerHTML = ch ? `
+      <div class="card challenge">
+        <b>🎯 Défi de la semaine ${ch.done ? "✅" : ""}</b>
+        <div class="card-sub">${esc(ch.title)} · ${ch.current}/${ch.target} · +50 XP</div>
+        <div class="bar" role="progressbar" aria-label="Défi de la semaine" aria-valuemin="0" aria-valuemax="${ch.target}" aria-valuenow="${Math.min(ch.current, ch.target)}"><i style="width:${Math.min(100, (ch.current / ch.target) * 100)}%"></i></div>
+      </div>` : "";
+
+    // Le lundi : rappel du récap
+    $("recapNudge").innerHTML = L.weekday(today) === 0 && viewKey === today
+      ? `<div class="card"><b>📋 Ton récap de la semaine est prêt</b> <button class="btn btn-link" data-goto="stats">Voir</button></div>` : "";
+
     // Suggestions d'objectifs évolutifs
     const sugg = viewKey !== today ? [] : L.suggestions(state, today);
     $("suggestions").innerHTML = sugg.length ? `
@@ -150,11 +196,23 @@
     $("restMsg").hidden = goals.length > 0;
     $("finishAll").hidden = goals.filter((g) => !L.isGoalDone(state, viewKey, g)).length < 2;
 
+    renderNotes();
+
     // Objectifs hebdomadaires
     const weekly = L.weeklyGoals(state, viewKey);
     $("weekly").innerHTML = weekly.length
       ? `<h3 class="sub-title">Objectifs de la semaine</h3><div class="goals">${weekly.map((g) => cardHTML(g, viewKey, true)).join("")}</div>`
       : "";
+  }
+
+  function renderNotes() {
+    const n = L.getNote(state, viewKey);
+    $("notes").innerHTML = `<h3 class="sub-title">📝 Ressenti du jour</h3>
+      <div class="card">
+        <div class="moods" role="group" aria-label="Ressenti">${MOODS.map((m, i) => `<button type="button" data-mood="${i + 1}" aria-pressed="${n.mood === i + 1}" aria-label="${MOOD_LABELS[i]}">${m}</button>`).join("")}</div>
+        <label class="hint" for="noteText">Note (facultative)</label>
+        <textarea id="noteText" rows="2" maxlength="280">${esc(n.text || "")}</textarea>
+      </div>`;
   }
 
   function cardHTML(g, key, weekly) {
@@ -171,13 +229,14 @@
       <div class="card-head">
         <div class="card-emoji" aria-hidden="true">${esc(g.emoji)}</div>
         <div class="card-title">${esc(g.name)}<div class="card-sub">${sub}</div></div>
-        <div class="card-check" role="img" aria-label="${done ? "objectif atteint" : ""}">${done ? "✅" : ""}</div>
+        ${done ? `<div class="card-check" role="img" aria-label="objectif atteint">✅</div>` : ""}
       </div>
       <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${Math.min(v, target)}"><i style="width:${pct}%"></i></div>
       <div class="actions">
         <button class="btn btn-ghost" data-act="minus" aria-label="Retirer ${fmt(g.step)} ${esc(g.unit)} à ${esc(g.name)}">−${fmt(g.step)}</button>
         <button class="btn btn-orange" data-act="plus" aria-label="Ajouter ${fmt(g.step)} ${esc(g.unit)} à ${esc(g.name)}">+${fmt(g.step)} ${esc(g.unit)}</button>
-        <button class="btn btn-secondary" data-act="custom" aria-label="Saisir une valeur pour ${esc(g.name)}">✎</button>
+        <button class="btn btn-secondary icon" data-act="custom" aria-label="Saisir une valeur pour ${esc(g.name)}">✎</button>
+        ${g.unit === "s" || /^rép/i.test(g.unit) ? `<button class="btn btn-secondary icon" data-act="session" aria-label="${g.unit === "s" ? "Chronomètre" : "Compteur"} pour ${esc(g.name)}">${g.unit === "s" ? "⏱" : "👆"}</button>` : ""}
         ${!weekly && !done ? `<button class="btn btn-primary" data-act="finish">Fait !</button>` : ""}
       </div>
     </article>`;
@@ -218,6 +277,12 @@
       `<div class="stat"><b>${sim.streak}</b><span>série en cours 🔥</span></div>` +
       `<div class="stat"><b>${sim.best}</b><span>record 🏆</span></div>` +
       `<div class="stat"><b>${sim.total}</b><span>jours validés</span></div>`;
+    const xp = L.xpInfo(state, today);
+    $("levelCard").innerHTML = `<div class="card">
+      <b>⭐ Niveau ${xp.level}</b> <span class="card-sub">· ${xp.xp} XP au total</span>
+      <div class="bar green" role="progressbar" aria-label="Progression vers le niveau ${xp.level + 1}" aria-valuemin="0" aria-valuemax="${xp.need}" aria-valuenow="${xp.into}"><i style="width:${(xp.into / xp.need) * 100}%"></i></div>
+      <div class="card-sub">+10 XP par objectif, +20 par journée validée, +50 par défi ou objectif hebdo réussi</div></div>`;
+    renderRecap();
     $("charts").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
       const total = L.totalValue(state, g.id);
       const weeks = L.weeklyTotals(state, g.id, today, 8);
@@ -226,6 +291,25 @@
         ${chartSVG(weeks, g.name)}
       </article>`;
     }).join("") || `<p class="rest-msg">Aucun exercice pour le moment.</p>`;
+  }
+
+  function delta(d, unit) {
+    if (!d) return `<span class="delta">=</span>`;
+    return `<span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲ +" : "▼ −"}${fmt(Math.abs(d))}${unit ? " " + esc(unit) : ""}</span>`;
+  }
+  function renderRecap() {
+    const r = L.recap(state, today);
+    const short = (k) => L.parseKey(k).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const empty = r.current.done === 0 && r.current.goals.every((g) => g.value === 0);
+    const rows = r.current.goals.map((g) => {
+      const prev = (r.previous.goals.find((x) => x.id === g.id) || { value: 0 }).value;
+      return `<div class="recap-row"><span>${esc(g.emoji)} ${esc(g.name)} : ${fmt(g.value)} ${esc(g.unit)}</span>${delta(g.value - prev, g.unit)}</div>`;
+    }).join("");
+    $("recap").innerHTML = `<div class="card">
+      <div class="card-sub">Du ${short(r.current.start)} au ${short(r.current.end)}, comparé à la semaine d'avant</div>
+      ${empty ? `<p class="hint">Rien d'enregistré la semaine dernière.</p>` : `
+      <div class="recap-row"><b>Jours validés : ${r.current.done}/${r.current.planned}</b>${delta(r.current.done - r.previous.done, "")}</div>${rows}`}
+    </div>`;
   }
 
   /* ----- Succès ----- */
@@ -256,6 +340,8 @@
     if (b) showTab(b.dataset.tab);
   });
 
+  $("recapNudge").addEventListener("click", (e) => { if (e.target.closest("[data-goto]")) showTab("stats"); });
+
   function selectDay(key) {
     if (!key || key > today) return;
     viewKey = key;
@@ -267,6 +353,17 @@
   $("backToday").addEventListener("click", () => selectDay(today));
   $("calPrev").addEventListener("click", () => { cal.m--; if (cal.m < 0) { cal.m = 11; cal.y--; } renderCalendar(); });
   $("calNext").addEventListener("click", () => { cal.m++; if (cal.m > 11) { cal.m = 0; cal.y++; } renderCalendar(); });
+
+  $("notes").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-mood]");
+    if (!b) return;
+    const m = Number(b.dataset.mood);
+    L.setNote(state, viewKey, { mood: L.getNote(state, viewKey).mood === m ? 0 : m });
+    save(); renderNotes();
+  });
+  $("notes").addEventListener("input", (e) => {
+    if (e.target.id === "noteText") { L.setNote(state, viewKey, { text: e.target.value }); save(); }
+  });
 
   /* ---------- Saisies & célébrations ---------- */
   function snapshot() {
@@ -305,6 +402,7 @@
     if (!btn) return;
     const g = state.goals.find((x) => x.id === btn.closest(".card").dataset.id);
     const act = btn.dataset.act;
+    if (act === "session") { openSession(g); return; }
     const key = viewKey;
     change(() => {
       if (act === "plus") L.addValue(state, key, g.id, g.step);
@@ -333,6 +431,79 @@
     else L.dismissSuggestion(state, id, today);
     save(); render();
   });
+
+  /* ---------- Séance : chrono, compteur, repos ---------- */
+  const sess = { goalId: null, mode: null, count: 0, chrono: { running: false, startedAt: 0, acc: 0 }, restEnd: 0, timer: null };
+  const sessGoal = () => state.goals.find((g) => g.id === sess.goalId);
+  const chronoMs = () => sess.chrono.acc + (sess.chrono.running ? Date.now() - sess.chrono.startedAt : 0);
+  const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+
+  function beep() {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.connect(g); g.connect(ac.destination);
+      o.frequency.value = 880; g.gain.value = 0.2;
+      o.start(); o.stop(ac.currentTime + 0.4);
+    } catch (e) { /* pas de son */ }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+
+  function openSession(g) {
+    sess.goalId = g.id;
+    sess.mode = g.unit === "s" ? "chrono" : "count";
+    sess.count = 0;
+    sess.chrono = { running: false, startedAt: 0, acc: 0 };
+    sess.restEnd = 0;
+    $("restDisplay").textContent = "";
+    $("sessTitle").textContent = `${g.emoji} ${g.name}`;
+    $("sessChrono").hidden = sess.mode !== "chrono";
+    $("sessCount").hidden = sess.mode !== "count";
+    updateSession();
+    $("session").showModal();
+    sess.timer = setInterval(updateSession, 250);
+  }
+
+  function updateSession() {
+    const g = sessGoal();
+    if (!g) return;
+    $("chronoDisplay").textContent = clock(chronoMs());
+    $("countDisplay").textContent = sess.count;
+    $("chronoToggle").textContent = sess.chrono.running ? "⏸ Pause" : sess.chrono.acc > 0 ? "▶ Reprendre" : "▶ Démarrer";
+    const amount = sess.mode === "chrono" ? Math.round(chronoMs() / 1000) : sess.count;
+    $("sessAdd").disabled = amount <= 0;
+    $("sessAdd").textContent = amount > 0 ? `Ajouter ${amount} ${g.unit} au total` : "Ajouter au total";
+    if (sess.restEnd) {
+      const left = sess.restEnd - Date.now();
+      if (left <= 0) { sess.restEnd = 0; $("restDisplay").textContent = "Repos terminé ✅"; beep(); }
+      else $("restDisplay").textContent = clock(left + 999);
+    }
+  }
+
+  $("chronoToggle").addEventListener("click", () => {
+    const c = sess.chrono;
+    if (c.running) { c.acc = chronoMs(); c.running = false; } else { c.startedAt = Date.now(); c.running = true; }
+    updateSession();
+  });
+  $("chronoReset").addEventListener("click", () => { sess.chrono = { running: false, startedAt: 0, acc: 0 }; updateSession(); });
+  $("countPlus").addEventListener("click", () => { sess.count++; if (navigator.vibrate) navigator.vibrate(15); updateSession(); });
+  $("countMinus").addEventListener("click", () => { sess.count = Math.max(0, sess.count - 1); updateSession(); });
+  $("countReset").addEventListener("click", () => { sess.count = 0; updateSession(); });
+  $("restBtns").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-rest]");
+    if (!b) return;
+    sess.restEnd = Date.now() + Number(b.dataset.rest) * 1000;
+    updateSession();
+  });
+  $("sessAdd").addEventListener("click", () => {
+    const g = sessGoal();
+    const amount = sess.mode === "chrono" ? Math.round(chronoMs() / 1000) : sess.count;
+    if (!g || amount <= 0) return;
+    const key = viewKey;
+    $("session").close();
+    change(() => L.addValue(state, key, g.id, amount));
+  });
+  $("session").addEventListener("close", () => { clearInterval(sess.timer); sess.timer = null; sess.restEnd = 0; });
 
   /* ---------- Réglages ---------- */
   const dlg = $("settings");
@@ -364,7 +535,35 @@
     const r = state.settings.reminder;
     $("remindOn").checked = r.enabled;
     $("remindTime").value = r.time;
+    $("themeSel").value = state.settings.theme;
+    $("templateSel").innerHTML = L.TEMPLATES.map((t, i) => `<option value="${i}">${esc(t.emoji)} ${esc(t.name)} (${fmt(t.target)} ${esc(t.unit)})</option>`).join("");
+    $("exportInfo").textContent = state.settings.lastExport
+      ? `Dernier export : ${longDate(state.settings.lastExport)}.`
+      : "Tu n'as encore jamais exporté de sauvegarde.";
+    const backups = loadBackups().slice().reverse();
+    $("backups").innerHTML = backups.length
+      ? backups.map((b) => `<div class="backup-row"><span>${esc(longDate(b.date))}</span><button class="btn btn-secondary small" data-restore="${esc(b.date)}">Restaurer</button></div>`).join("")
+      : `<p class="hint">Aucune sauvegarde pour l'instant : la première sera créée au prochain lancement.</p>`;
   }
+
+  $("themeSel").addEventListener("change", (e) => { state.settings.theme = e.target.value; save(); applyTheme(); });
+
+  $("addTemplate").addEventListener("click", () => {
+    const t = L.TEMPLATES[Number($("templateSel").value)];
+    state.goals.push(L.makeGoal(t, today));
+    save(); renderSettings(); toast(`${t.emoji} ${t.name} ajouté`);
+  });
+
+  $("backups").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-restore]");
+    if (!b) return;
+    const item = loadBackups().find((x) => x.date === b.dataset.restore);
+    if (!item) return;
+    if (confirm(`Revenir à la sauvegarde du ${longDate(item.date)} ? Tes données actuelles seront remplacées.`)) {
+      try { state = L.sanitizeState(JSON.parse(item.data)); save(); renderSettings(); render(); toast("Sauvegarde restaurée ✅"); }
+      catch (err) { toast("Sauvegarde illisible ❌"); }
+    }
+  });
 
   $("goalList").addEventListener("input", (e) => {
     const f = e.target.dataset.f;
@@ -413,6 +612,34 @@
     a.download = `flammesport-${today}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    state.settings.lastExport = today; save(); renderSettings();
+  });
+
+  /* ----- Partage de la série (image) ----- */
+  $("shareBtn").addEventListener("click", async () => {
+    const n = sim.streak, xp = L.xpInfo(state, today);
+    const c = document.createElement("canvas");
+    c.width = 1080; c.height = 1350;
+    const ctx = c.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 1350);
+    grad.addColorStop(0, "#58cc02"); grad.addColorStop(1, "#2a8000");
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 1080, 1350);
+    ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+    ctx.font = "340px sans-serif"; ctx.fillText("🔥", 540, 470);
+    ctx.font = "bold 320px sans-serif"; ctx.fillText(String(n), 540, 800);
+    ctx.font = "bold 72px sans-serif"; ctx.fillText(plural(n, "jour de suite", "jours de suite"), 540, 910);
+    ctx.font = "52px sans-serif"; ctx.fillText(`Niveau ${xp.level} · record ${sim.best} ${plural(sim.best, "jour", "jours")}`, 540, 1040);
+    ctx.font = "bold 56px sans-serif"; ctx.fillText("FlammeSport", 540, 1250);
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    const file = new File([blob], "ma-serie-flammesport.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: `🔥 ${n} ${plural(n, "jour", "jours")} de suite sur FlammeSport !` }); return; }
+      catch (err) { if (err.name === "AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "ma-serie-flammesport.png"; a.click();
+    URL.revokeObjectURL(a.href);
+    toast("Image enregistrée 📸");
   });
 
   $("importFile").addEventListener("change", async (e) => {
@@ -484,6 +711,7 @@
     if (now !== today) {
       if (viewKey === today) viewKey = now;
       today = now;
+      snapshotBackup();
       render();
     } else renderBanner();
     maybeNotify();

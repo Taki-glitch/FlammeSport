@@ -32,7 +32,10 @@
     <!-- Onglet : Aujourd'hui -->
     <section id="tab-today" class="tab" aria-label="Aujourd'hui">
       <div class="week" id="week" role="group" aria-label="7 derniers jours"></div>
+      <div class="xp" id="xp"></div>
       <div class="stats" id="stats"></div>
+      <div id="challenge"></div>
+      <div id="recapNudge"></div>
       <div id="suggestions"></div>
       <div class="title-row">
         <h2 class="section-title" id="dayTitle">Aujourd'hui</h2>
@@ -42,6 +45,7 @@
       <button class="btn btn-secondary btn-block" id="finishAll" hidden>✅ Tout valider</button>
       <p class="rest-msg" id="restMsg" hidden>😴 Jour de repos : aucun objectif quotidien prévu.</p>
       <div id="weekly"></div>
+      <div id="notes"></div>
     </section>
 
     <!-- Onglet : Calendrier -->
@@ -57,7 +61,12 @@
 
     <!-- Onglet : Stats -->
     <section id="tab-stats" class="tab" aria-label="Statistiques" hidden>
+      <div id="levelCard"></div>
       <div class="stats" id="statsBig"></div>
+      <button class="btn btn-secondary btn-block" id="shareBtn">📤 Partager ma série</button>
+      <h3 class="sub-title">📋 Récap de la semaine dernière</h3>
+      <div id="recap"></div>
+      <h3 class="sub-title">Évolution</h3>
       <div id="charts"></div>
     </section>
 
@@ -90,6 +99,20 @@
       <button class="btn btn-secondary" id="addWeekly">+ Objectif hebdo</button>
     </div>
 
+    <label class="field-inline" for="templateSel">Ajouter depuis un modèle
+      <select id="templateSel"></select>
+    </label>
+    <button class="btn btn-secondary" id="addTemplate">+ Ajouter ce modèle</button>
+
+    <h3>Apparence</h3>
+    <label class="field-inline" for="themeSel">Thème
+      <select id="themeSel">
+        <option value="auto">Automatique (appareil)</option>
+        <option value="light">Clair</option>
+        <option value="dark">Sombre</option>
+      </select>
+    </label>
+
     <h3>Rappel</h3>
     <label class="check"><input type="checkbox" id="remindOn"> Me rappeler si ma journée n'est pas validée</label>
     <label class="field-inline">À partir de <input type="time" id="remindTime" value="19:00"></label>
@@ -101,12 +124,51 @@
 
     <h3>Mes données</h3>
     <p class="hint">Tout est enregistré sur cet appareil, dans ton navigateur. Exporte de temps en temps une sauvegarde.</p>
+    <p class="hint" id="exportInfo"></p>
     <div class="row">
       <button class="btn btn-secondary" id="exportBtn">Exporter</button>
       <label class="btn btn-secondary" for="importFile">Importer</label>
       <input type="file" id="importFile" accept="application/json" hidden>
     </div>
+    <h3>Sauvegardes automatiques</h3>
+    <p class="hint">Une copie par jour est gardée sur cet appareil (7 jours). Utile si tu te trompes ou si une importation tourne mal.</p>
+    <div id="backups"></div>
     <button class="btn btn-danger" id="resetBtn">Tout réinitialiser</button>
+  </dialog>
+
+  <dialog id="session" aria-labelledby="sessTitle">
+    <form method="dialog" class="dlg-head">
+      <h2 id="sessTitle">Séance</h2>
+      <button class="icon-btn" aria-label="Fermer">✕</button>
+    </form>
+
+    <div id="sessChrono" hidden>
+      <div class="big" id="chronoDisplay" role="timer" aria-label="Chronomètre">00:00</div>
+      <div class="row center">
+        <button class="btn btn-orange" id="chronoToggle">▶ Démarrer</button>
+        <button class="btn btn-secondary" id="chronoReset">Remise à zéro</button>
+      </div>
+    </div>
+
+    <div id="sessCount" hidden>
+      <div class="big" id="countDisplay" aria-live="polite">0</div>
+      <button class="btn btn-orange btn-huge" id="countPlus" aria-label="Ajouter une répétition">+1</button>
+      <div class="row center">
+        <button class="btn btn-secondary" id="countMinus" aria-label="Retirer une répétition">−1</button>
+        <button class="btn btn-secondary" id="countReset">Remise à zéro</button>
+      </div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="sessAdd">Ajouter au total</button>
+
+    <h3>⏱ Temps de repos</h3>
+    <div class="row center" id="restBtns">
+      <button class="btn btn-secondary" data-rest="30">30 s</button>
+      <button class="btn btn-secondary" data-rest="60">60 s</button>
+      <button class="btn btn-secondary" data-rest="90">90 s</button>
+      <button class="btn btn-secondary" data-rest="120">2 min</button>
+    </div>
+    <div class="big small" id="restDisplay" role="timer" aria-label="Temps de repos restant"></div>
   </dialog>
 
   <script src="src/logic.js"></script>

@@ -1,6 +1,6 @@
 /* Service worker : l'appli fonctionne hors-ligne.
  * Incrémente CACHE à chaque déploiement pour forcer la mise à jour des fichiers. */
-const CACHE = "flammesport-v2";
+const CACHE = "flammesport-v3";
 const FILES = [
   "./", "index.html", "manifest.webmanifest",
   "src/style.css", "src/logic.js", "src/app.js",
