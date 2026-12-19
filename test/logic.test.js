@@ -6,7 +6,7 @@ const L = require("../src/logic.js");
 const MON = "2026-12-14";
 
 function state(goals) {
-  return { version: 2, goals, logs: {}, settings: { reminder: { enabled: false, time: "19:00" } } };
+  return { version: 2, goals, logs: {}, notes: {}, settings: { theme: "auto", reminder: { enabled: false, time: "19:00" } } };
 }
 const daily = (id, target, extra = {}) => L.makeGoal({ id, name: id, emoji: "x", unit: "", target, ...extra });
 const doneOn = (s, keys, id = "a", v = 99) => keys.forEach((k) => L.setValue(s, k, id, v));
@@ -252,4 +252,93 @@ test("aller-retour : un état v2 sanitizé reste identique", () => {
   L.setGoalConfig(s.goals[0], MON, { target: 35 });
   const again = L.sanitizeState(JSON.parse(JSON.stringify(s)));
   assert.deepStrictEqual(again, s);
+});
+
+/* ----- Notes ----- */
+test("notes : humeur et texte, nettoyage quand vide", () => {
+  const s = state([daily("a", 1)]);
+  L.setNote(s, MON, { mood: 4, text: "Bonne séance" });
+  assert.deepStrictEqual(L.getNote(s, MON), { mood: 4, text: "Bonne séance" });
+  L.setNote(s, MON, { text: "   " });
+  assert.deepStrictEqual(L.getNote(s, MON), { mood: 4 });
+  L.setNote(s, MON, { mood: 0 });
+  assert.deepStrictEqual(s.notes, {});
+});
+
+test("notes : texte limité à 280 caractères et validé à l'import", () => {
+  const s = state([daily("a", 1)]);
+  L.setNote(s, MON, { text: "x".repeat(400) });
+  assert.strictEqual(L.getNote(s, MON).text.length, 280);
+  const clean = L.sanitizeState({ goals: [], logs: {}, notes: { "2026-12-14": { mood: 9, text: "ok" }, bad: { mood: 3 } } });
+  assert.deepStrictEqual(clean.notes, { "2026-12-14": { text: "ok" } });
+});
+
+/* ----- Défi de la semaine ----- */
+test("défi de la semaine : rotation, plafonné aux jours prévus", () => {
+  const s = state([daily("a", 1)]);
+  const kinds = [0, 7, 14].map((n) => L.weekChallenge(s, L.addDays(MON, n)).title);
+  assert.strictEqual(new Set(kinds).size, 3); // 3 défis différents sur 3 semaines
+  const few = state([daily("a", 1, { days: [0, 2] })]); // 2 jours prévus seulement
+  assert.ok(L.weekChallenge(few, MON).target <= 2);
+  assert.strictEqual(L.weekChallenge(state([daily("a", 1, { days: [] })]), MON), null);
+});
+
+test("défi de la semaine : progression et réussite", () => {
+  const s = state([daily("a", 1)]);
+  const ch0 = L.weekChallenge(s, MON);
+  assert.strictEqual(ch0.current, 0);
+  doneOn(s, range(MON, ch0.target));
+  assert.ok(L.weekChallenge(s, MON).done);
+});
+
+/* ----- XP ----- */
+test("XP : 10 par objectif, 20 par journée, niveaux croissants", () => {
+  const s = state([daily("a", 1), daily("b", 1)]);
+  assert.deepStrictEqual(L.xpInfo(s, MON), { xp: 0, level: 1, into: 0, need: 50 });
+  doneOn(s, [MON], "a"); // 1 objectif sur 2 : +10
+  assert.strictEqual(L.xpInfo(s, MON).xp, 10);
+  doneOn(s, [MON], "b"); // journée complète : 20 + 20 + défi éventuel (pas atteint)
+  assert.strictEqual(L.xpInfo(s, MON).xp, 40);
+  doneOn(s, range("2026-12-01", 13), "a");
+  doneOn(s, range("2026-12-01", 13), "b");
+  const info = L.xpInfo(s, MON);
+  assert.ok(info.xp > 300 && info.level >= 3);
+  assert.ok(info.into >= 0 && info.into < info.need);
+});
+
+test("XP : le niveau suit 50 × (L−1)²", () => {
+  // simulate un état avec beaucoup d'XP via objectifs quotidiens
+  const s = state([daily("a", 1)]);
+  doneOn(s, range("2026-01-01", 100), "a");
+  const info = L.xpInfo(s, "2026-04-10");
+  assert.strictEqual(info.level, Math.floor(Math.sqrt(info.xp / 50)) + 1);
+  assert.strictEqual(info.into, info.xp - 50 * (info.level - 1) ** 2);
+});
+
+/* ----- Récap ----- */
+test("récap : semaine dernière vs celle d'avant", () => {
+  const s = state([daily("a", 1)]);
+  doneOn(s, ["2026-12-07", "2026-12-08", "2026-12-09"], "a", 5); // semaine du 7
+  doneOn(s, ["2026-11-30"], "a", 2);                              // semaine du 30 nov
+  const r = L.recap(s, "2026-12-16");                               // mercredi suivant
+  assert.strictEqual(r.current.start, "2026-12-07");
+  assert.strictEqual(r.current.done, 3);
+  assert.strictEqual(r.current.goals[0].value, 15);
+  assert.strictEqual(r.previous.done, 1);
+  assert.strictEqual(r.previous.goals[0].value, 2);
+});
+
+/* ----- Modèles ----- */
+test("modèles d'exercices valides et utilisables", () => {
+  const names = new Set(L.TEMPLATES.map((t) => t.name));
+  assert.strictEqual(names.size, L.TEMPLATES.length);
+  const g = L.makeGoal(L.TEMPLATES[0], MON);
+  assert.ok(L.targetOn(g, MON) > 0 && g.step > 0);
+});
+
+test("migration : un état v2 sans notes ni thème reste valide", () => {
+  const s = L.sanitizeState({ version: 2, goals: [], logs: {}, settings: { reminder: { enabled: true, time: "08:30" } } });
+  assert.deepStrictEqual(s.notes, {});
+  assert.strictEqual(s.settings.theme, "auto");
+  assert.strictEqual(s.settings.reminder.time, "08:30");
 });

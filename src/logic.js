@@ -311,9 +311,103 @@
     return list.map((b) => ({ ...b, unlocked: b.current >= b.goal }));
   }
 
+  /* ---------- Notes du jour ---------- */
+  function setNote(state, key, patch) {
+    if (!state.notes) state.notes = {};
+    const cur = Object.assign({}, state.notes[key]);
+    if ("mood" in patch) { if (patch.mood >= 1 && patch.mood <= 5) cur.mood = Math.round(patch.mood); else delete cur.mood; }
+    if ("text" in patch) { const t = String(patch.text).slice(0, 280); if (t.trim()) cur.text = t; else delete cur.text; }
+    if (Object.keys(cur).length) state.notes[key] = cur; else delete state.notes[key];
+  }
+  function getNote(state, key) { return (state.notes && state.notes[key]) || {}; }
+
+  /* ---------- Défi de la semaine ---------- */
+  /**
+   * Un défi par semaine, choisi de façon déterministe (rotation sur 3) :
+   *  « Valide 4 jours », « Valide 5 jours », « Semaine parfaite » (tous les jours prévus).
+   * Le nombre de jours est plafonné au nombre de jours d'entraînement prévus.
+   */
+  function weekChallenge(state, key) {
+    const ws = weekStart(key);
+    let planned = 0, done = 0;
+    for (let i = 0; i < 7; i++) {
+      const s = dayStatus(state, addDays(ws, i));
+      if (s !== "rest") planned++;
+      if (s === "done") done++;
+    }
+    if (planned === 0) return null;
+    const idx = Math.round((parseKey(ws) - parseKey("2024-01-01")) / (7 * 86400000));
+    const kind = ((idx % 3) + 3) % 3;
+    const target = kind === 0 ? Math.min(4, planned) : kind === 1 ? Math.min(5, planned) : planned;
+    const title = kind === 2 ? "Semaine parfaite : valide tous tes jours prévus" : "Valide " + target + " jour" + (target > 1 ? "s" : "") + " cette semaine";
+    return { start: ws, title, target, current: done, planned, done: done >= target };
+  }
+
+  /* ---------- XP et niveaux ---------- */
+  const XP_GOAL = 10, XP_DAY = 20, XP_WEEKLY_GOAL = 50, XP_CHALLENGE = 50;
+
+  /** XP recalculé depuis l'historique. Niveau L atteint à 50 × (L−1)² XP. */
+  function xpInfo(state, todayKey) {
+    const keys = Object.keys(state.logs).sort();
+    let xp = 0;
+    if (keys.length) {
+      for (let k = keys[0]; k <= todayKey; k = addDays(k, 1)) {
+        const goals = goalsFor(state, k);
+        const n = goals.filter((g) => isGoalDone(state, k, g)).length;
+        xp += n * XP_GOAL;
+        if (goals.length && n === goals.length) xp += XP_DAY;
+      }
+      for (let ws = weekStart(keys[0]); ws <= todayKey; ws = addDays(ws, 7)) {
+        weeklyGoals(state, ws).forEach((g) => { if (isWeeklyDone(state, ws, g)) xp += XP_WEEKLY_GOAL; });
+        const ch = weekChallenge(state, ws);
+        if (ch && ch.done) xp += XP_CHALLENGE;
+      }
+    }
+    const level = Math.floor(Math.sqrt(xp / 50)) + 1;
+    const base = 50 * (level - 1) * (level - 1), next = 50 * level * level;
+    return { xp, level, into: xp - base, need: next - base };
+  }
+
+  /* ---------- Récap hebdomadaire ---------- */
+  function weekSummary(state, ws) {
+    let planned = 0, done = 0;
+    for (let i = 0; i < 7; i++) {
+      const s = dayStatus(state, addDays(ws, i));
+      if (s !== "rest") planned++;
+      if (s === "done") done++;
+    }
+    const end = addDays(ws, 6);
+    const goals = state.goals
+      .filter((g) => g.createdOn <= end && (!g.archivedOn || g.archivedOn > ws))
+      .map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, unit: g.unit, value: weekValue(state, ws, g.id) }));
+    return { start: ws, end, planned, done, goals };
+  }
+
+  /** Semaine terminée la plus récente + celle d'avant, pour comparer. */
+  function recap(state, todayKey) {
+    const last = addDays(weekStart(todayKey), -7);
+    return { current: weekSummary(state, last), previous: weekSummary(state, addDays(last, -7)) };
+  }
+
+  /* ---------- Modèles d'exercices ---------- */
+  const TEMPLATES = [
+    { name: "Squats", emoji: "🦵", unit: "rép.", target: 30, step: 10 },
+    { name: "Abdominaux", emoji: "🔥", unit: "rép.", target: 30, step: 10 },
+    { name: "Burpees", emoji: "⚡", unit: "rép.", target: 15, step: 5 },
+    { name: "Fentes", emoji: "🏋️", unit: "rép.", target: 20, step: 10 },
+    { name: "Gainage latéral", emoji: "🧘", unit: "s", target: 45, step: 15 },
+    { name: "Corde à sauter", emoji: "🪢", unit: "sauts", target: 200, step: 50 },
+    { name: "Marche", emoji: "🚶", unit: "km", target: 5, step: 1 },
+    { name: "Vélo", emoji: "🚴", unit: "km", target: 10, step: 5 },
+    { name: "Natation", emoji: "🏊", unit: "m", target: 500, step: 100 },
+    { name: "Étirements", emoji: "🤸", unit: "min", target: 10, step: 5 },
+    { name: "Yoga", emoji: "🧘‍♀️", unit: "min", target: 15, step: 5 },
+    { name: "Pas", emoji: "👟", unit: "pas", target: 8000, step: 1000 },
+  ];
+
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, settings: { reminder: { enabled: false, time: "19:00" } } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, settings: { theme: "auto", reminder: { enabled: false, time: "19:00" } } };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -354,8 +448,22 @@
       for (const [id, v] of Object.entries(day)) if (Number(v) > 0) clean[id] = Number(v);
       if (Object.keys(clean).length) logs[k] = clean;
     }
-    const r = (raw.settings && raw.settings.reminder) || {};
+    const notes = {};
+    if (raw.notes && typeof raw.notes === "object") {
+      for (const [k, n] of Object.entries(raw.notes)) {
+        if (!cleanKey(k, null) || !n || typeof n !== "object") continue;
+        const o = {};
+        const mood = Math.round(Number(n.mood));
+        if (mood >= 1 && mood <= 5) o.mood = mood;
+        const text = String(n.text || "").slice(0, 280);
+        if (text.trim()) o.text = text;
+        if (Object.keys(o).length) notes[k] = o;
+      }
+    }
+    const rs = raw.settings || {};
+    const r = rs.reminder || {};
     const settings = {
+      theme: ["auto", "light", "dark"].includes(rs.theme) ? rs.theme : "auto",
       reminder: {
         enabled: !!r.enabled,
         time: /^\d{2}:\d{2}$/.test(r.time) ? r.time : "19:00",
@@ -363,7 +471,9 @@
     };
     const last = cleanKey(r.lastNotified, null);
     if (last) settings.reminder.lastNotified = last;
-    return { version: STATE_VERSION, goals, logs, settings };
+    const lastExport = cleanKey(rs.lastExport, null);
+    if (lastExport) settings.lastExport = lastExport;
+    return { version: STATE_VERSION, goals, logs, notes, settings };
   }
 
   return {
@@ -374,6 +484,7 @@
     getValue, setValue, addValue, isGoalDone, weekValue, isWeeklyDone, totalValue, weeklyTotals,
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
+    setNote, getNote, weekChallenge, xpInfo, weekSummary, recap, TEMPLATES,
     freshState, sanitizeState,
   };
 });
