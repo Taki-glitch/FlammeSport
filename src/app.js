@@ -390,6 +390,12 @@
       <div class="year" role="img" aria-label="${esc(t("{n} journées validées sur les 12 derniers mois", { n: ys.done }))}">${cols.map((c) => c.map((d) => `<i class="y-${d.status}${d.key === today ? " y-today" : ""}"></i>`).join("")).join("")}</div>
       <div class="year-legend"><span><i class="y-done"></i> ${t("validé")}</span><span><i class="y-partial"></i> ${t("en cours")}</span><span><i class="y-frozen"></i> ${t("bouclier")}</span><span><i class="y-pause"></i> ${t("pause")}</span></div>
       <div class="card-sub">${t("{n} journées validées sur les 12 derniers mois", { n: ys.done })}</div></div>`;
+    const hb = L.habits(state, today);
+    $("habitsTitle").hidden = !hb.done;
+    $("habits").innerHTML = hb.done ? `<div class="card">
+      <div class="recap-row"><span>${t("Moyenne par semaine")}</span><b>${fmt(hb.perWeek)} ${tn(hb.perWeek, "jour", "jours")}</b></div>
+      <div class="recap-row"><span>${t("Meilleure semaine")}</span><b>${hb.bestWeek} ${tn(hb.bestWeek, "jour", "jours")}</b></div>
+      ${hb.bestWeekday !== null ? `<div class="recap-row"><span>${t("Jour le plus réussi")}</span><b>${esc(dayName(hb.bestWeekday, "long"))}</b></div>` : ""}</div>` : "";
     $("records").innerHTML = `<div class="card">${L.records(state, today).map((r) => `<div class="recap-row"><span>${esc(r.emoji)} ${esc(r.name)}</span><b>${r.best ? `${fmt(r.best.value)} ${esc(r.unit)} · ${esc(shortDate(r.best.key))}` : "—"}</b></div>`).join("") || `<p class="hint">${t("Aucun exercice pour le moment.")}</p>`}</div>`;
     $("charts").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
       const total = L.totalValue(state, g.id);
@@ -814,6 +820,7 @@
     return `
       <div class="goal-edit" data-id="${esc(g.id)}">
         ${tag}
+        <div class="reorder"><button type="button" class="btn btn-ghost small" data-move="-1" aria-label="${esc(t("Monter {name}", { name: g.name }))}">▲</button><button type="button" class="btn btn-ghost small" data-move="1" aria-label="${esc(t("Descendre {name}", { name: g.name }))}">▼</button></div>
         <div class="grid">
           <div class="field"><span class="lbl">${t("Icône")}</span><button type="button" class="emoji-btn" data-pick="1" aria-label="${esc(t("Changer l'icône"))}">${esc(g.emoji)}</button></div>
           <label>${t("Nom")} ${weekly ? `<span class="tag">· ${t("hebdomadaire")}</span>` : ""}<input data-f="name" value="${esc(g.name)}" maxlength="40"></label>
@@ -1007,6 +1014,12 @@
       emojiFor = { id: g.id, btn: e.target };
       $("emojiOther").value = "";
       $("emojiPick").showModal();
+    } else if (e.target.dataset.move) {
+      if (L.moveGoal(state, g.id, Number(e.target.dataset.move), today)) {
+        save(); renderGoalList();
+        const nb = $("goalList").querySelector(`.goal-edit[data-id="${g.id}"] [data-move="${e.target.dataset.move}"]`);
+        if (nb) nb.focus();
+      }
     } else if (e.target.dataset.del) {
       if (confirm(t("Supprimer « {name} » ? Son historique passé est conservé.", { name: g.name }))) {
         L.archiveGoal(g, today);

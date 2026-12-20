@@ -2,6 +2,12 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Moyenne par semaine": "Media por semana",
+    "Meilleure semaine": "Mejor semana",
+    "Jour le plus réussi": "Día con más éxito",
+    "Monter {name}": "Subir {name}",
+    "Descendre {name}": "Bajar {name}",
+    "📈 Tes habitudes": "📈 Tus hábitos",
     "Reviens sur FlammeSport pour continuer.": "Vuelve a FlammeSport para continuar.",
     "Bouclier : sauve ta série un jour manqué. +1 tous les {every} jours de suite (max {max}).": "Escudo: salva tu racha un día que falles. +1 cada {every} días seguidos (máx. {max}).",
     "🔥 Ta série de {n} {days} est en danger ! Encore {left} {goals} aujourd'hui.": "🔥 ¡Tu racha de {n} {days} está en peligro! Hoy te quedan {left} {goals}.",

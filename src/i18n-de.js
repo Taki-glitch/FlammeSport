@@ -2,6 +2,12 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Moyenne par semaine": "Durchschnitt pro Woche",
+    "Meilleure semaine": "Beste Woche",
+    "Jour le plus réussi": "Erfolgreichster Wochentag",
+    "Monter {name}": "{name} nach oben",
+    "Descendre {name}": "{name} nach unten",
+    "📈 Tes habitudes": "📈 Deine Gewohnheiten",
     "Reviens sur FlammeSport pour continuer.": "Komm zurück zu FlammeSport, um weiterzumachen.",
     "Bouclier : sauve ta série un jour manqué. +1 tous les {every} jours de suite (max {max}).": "Schutzschild: rettet deine Serie an einem verpassten Tag. +1 alle {every} Tage in Folge (max. {max}).",
     "🔥 Ta série de {n} {days} est en danger ! Encore {left} {goals} aujourd'hui.": "🔥 Deine Serie ({n} {days}) ist in Gefahr! Heute noch {left} {goals}.",

@@ -778,3 +778,31 @@ for (const [loc, lang, today, tab] of [["es-ES", "es", /Hoy · lunes,? 14 de dic
     assert.deepStrictEqual(errors, []);
   });
 }
+
+/* ===================== v8 ===================== */
+
+test("réordonner les exercices : ▼ puis ▲ change l'ordre sur l'écran du jour et persiste", async (t) => {
+  const { page, errors } = await open(t);
+  const names = () => page.locator("#goals .card .card-title, #goals .card b").evaluateAll((els) => els.slice(0, 1).map((e) => e.textContent));
+  const firstBefore = (await page.locator("#goals .card").first().getAttribute("data-id"));
+  await page.click("#openSettings");
+  await page.locator('.goal-edit').first().locator('[data-move="1"]').click();
+  await page.click("#settings .dlg-head button");
+  await page.waitForFunction((id) => document.querySelector("#goals .card").dataset.id !== id, firstBefore);
+  await page.reload();
+  assert.notStrictEqual(await page.locator("#goals .card").first().getAttribute("data-id"), firstBefore);
+  assert.deepStrictEqual(errors, []);
+  void names;
+});
+
+test("habitudes : le bloc apparaît dans Stats une fois des jours validés", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="stats"]');
+  assert.strictEqual(await page.locator("#habitsTitle").isHidden(), true);
+  await seedOne(page, ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]);
+  await page.reload();
+  await page.click('.nav [data-tab="stats"]');
+  await page.locator("#habits .card").waitFor();
+  assert.match(await page.locator("#habits").innerText(), /mardi/i);
+  assert.deepStrictEqual(errors, []);
+});

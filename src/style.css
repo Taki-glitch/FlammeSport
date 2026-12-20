@@ -483,3 +483,7 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 :root[data-flame="violet"] .streak-flame.lit, :root[data-flame="violet"] .ms-flame { filter: hue-rotate(250deg) saturate(1.3); }
 :root[data-flame="green"] .streak-flame.lit, :root[data-flame="green"] .ms-flame { filter: hue-rotate(90deg) saturate(1.4); }
 #msSub { white-space: pre-line; }
+
+/* v8 : ordre des exercices */
+.reorder { display: flex; justify-content: flex-end; gap: 4px; margin: -4px 0 4px; }
+.reorder .btn { min-width: 44px; min-height: 44px; }
