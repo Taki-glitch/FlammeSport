@@ -884,6 +884,24 @@
     }
     return out;
   }
+  const cleanTime = (v) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+  function cleanSleepTimes(raw) {
+    const out = {};
+    if (raw && typeof raw === "object") {
+      for (const [k, v] of Object.entries(raw)) {
+        const bed = v && cleanTime(v.bed), wake = v && cleanTime(v.wake);
+        if (cleanKey(k, null) && bed && wake && bed !== wake) out[k] = { bed, wake };
+      }
+    }
+    return out;
+  }
+  /** Durée entre l'heure du coucher et celle du lever (le lever est le lendemain si l'heure est plus petite), en minutes. */
+  function sleepDuration(bed, wake) {
+    const b = cleanTime(bed), w = cleanTime(wake);
+    if (!b || !w || b === w) return null;
+    const m = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
+    return (m(w) - m(b) + 1440) % 1440;
+  }
   function cleanBody(raw) {
     const b = raw && typeof raw === "object" ? raw : {};
     const weights = {};
@@ -898,6 +916,7 @@
       weights,
       water: cleanSeries(b.water, 20000, 50),
       sleep: cleanSeries(b.sleep, 1440, 5),
+      sleepTimes: cleanSleepTimes(b.sleepTimes),
       goal: { weight: cleanKg(g.weight), startKg: cleanKg(g.startKg), waterMl, sleepMin },
     };
   }
@@ -971,10 +990,20 @@
   function setSleep(state, key, minutes) {
     const b = body(state);
     const n = Math.round(Number(minutes) / 5) * 5;
-    if (!Number.isFinite(n) || n <= 0) { delete b.sleep[key]; return true; }
+    if (!Number.isFinite(n) || n <= 0) { delete b.sleep[key]; delete b.sleepTimes[key]; return true; }
     if (n > 1440) return false;
     b.sleep[key] = n;
+    delete b.sleepTimes[key]; // saisie directe de la durée : les horaires ne correspondent plus
     return true;
+  }
+  /** Enregistre le coucher et le lever (« HH:MM ») et calcule la durée. Renvoie la durée en minutes, ou null si les heures sont invalides. */
+  function setSleepTimes(state, key, bed, wake) {
+    const b = body(state);
+    const d = sleepDuration(bed, wake);
+    if (!d || !cleanKey(key, null)) return null;
+    b.sleep[key] = d;
+    b.sleepTimes[key] = { bed, wake };
+    return d;
   }
   function setBodyGoals(state, patch) {
     const g = body(state).goal;
@@ -1078,7 +1107,7 @@
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
     bestDay, isRecord, records, moveGoal, habits, toCSV,
-    kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setBodyGoals, bodyWeek,
+    kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setSleepTimes, sleepDuration, setBodyGoals, bodyWeek,
     FAST_PRESETS, FAST_MIN_H, FAST_MAX_H, startFast, setFastHours, setFastStart, stopFast, cancelFast, fastInfo, fastStats, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,

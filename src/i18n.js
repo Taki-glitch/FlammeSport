@@ -21,6 +21,11 @@
   const DICTS = {};
 
   const EN = {
+    "Coucher (hier soir)": "Bedtime (last night)",
+    "Lever (ce matin)": "Wake-up (this morning)",
+    "Effacer cette nuit": "Clear this night",
+    "Durée : {d}": "Duration: {d}",
+    "Le coucher et le lever doivent être différents": "Bedtime and wake-up time must be different",
     "Courbe de poids : de {a} à {b}": "Weight curve: from {a} to {b}",
     "Aucun relevé pour l'instant.": "No entries yet.",
     "Dernier relevé : {d}": "Last entry: {d}",
@@ -45,7 +50,6 @@
     "💧 Eau": "💧 Water",
     "Objectif (ml par jour)": "Goal (ml per day)",
     "😴 Sommeil": "😴 Sleep",
-    "Cette nuit (heures)": "Last night (hours)",
     "Objectif (heures)": "Goal (hours)",
     "Ces suivis sont facultatifs et ne changent pas ta série. Le poids n'est qu'un indicateur parmi d'autres : pour fixer un objectif adapté, un professionnel de santé peut t'aider.": "These trackers are optional and don't affect your streak. Weight is just one indicator among others: a healthcare professional can help you set a suitable goal.",
     "Corps": "Body",

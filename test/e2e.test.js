@@ -952,12 +952,21 @@ test("corps : eau et sommeil du jour, mémorisés", async (t) => {
   assert.match(await page.locator("#waterSummary").innerText(), /0,75 L/);
   await page.click('#waterBtns [data-w="-250"]');
   assert.match(await page.locator("#waterSummary").innerText(), /0,5 L/);
-  await page.fill("#sleepH", "7.5");
-  await page.locator("#sleepH").dispatchEvent("change");
-  await page.waitForFunction(() => /7 h 30/.test(document.getElementById("sleepSummary").textContent));
+  await page.fill("#bedTime", "23:15");
+  await page.locator("#bedTime").dispatchEvent("change");
+  assert.strictEqual(await page.locator("#sleepNight").innerText(), ""); // il manque l'heure du lever
+  assert.strictEqual(await page.locator("#bedTime").inputValue(), "23:15");
+  await page.fill("#wakeTime", "06:45");
+  await page.locator("#wakeTime").dispatchEvent("change");
+  await page.waitForFunction(() => /7 h 30/.test(document.getElementById("sleepNight").textContent));
+  assert.match(await page.locator("#sleepSummary").innerText(), /7 h 30/);
   await page.reload();
   await page.click('.nav [data-tab="body"]');
-  assert.strictEqual(await page.locator("#sleepH").inputValue(), "7.5");
+  assert.strictEqual(await page.locator("#bedTime").inputValue(), "23:15");
+  assert.strictEqual(await page.locator("#wakeTime").inputValue(), "06:45");
+  await page.click("#sleepClear");
+  assert.strictEqual(await page.locator("#sleepNight").innerText(), "");
+  assert.strictEqual(await page.locator("#bedTime").inputValue(), "");
   assert.match(await page.locator("#waterSummary").innerText(), /0,5 L/);
   assert.deepStrictEqual(errors, []);
 });

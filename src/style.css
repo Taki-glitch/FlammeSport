@@ -536,3 +536,15 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 .wk-col i.ok { background: var(--green); border-color: var(--green); }
 .wk-col span { font-size: 11px; font-weight: 800; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .mini-bar i { transition: none; } }
+
+/* v12 : formulaires de la page Corps adaptés à l'écran */
+.body-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.body-grid label { display: grid; gap: 4px; font-weight: 800; font-size: 13px; min-width: 0; }
+.body-grid label.span2 { grid-column: 1 / -1; }
+.body-grid input { font: inherit; min-height: 48px; padding: 6px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-sizing: border-box; width: 100%; min-width: 0; }
+.body-btns { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.body-btns.three { grid-template-columns: repeat(3, 1fr); }
+.body-btns .btn { width: 100%; min-height: 48px; padding-left: 6px; padding-right: 6px; font-size: 14px; box-sizing: border-box; }
+#wGoalClear { min-height: 44px; }
+.body-card .btn-block { width: 100%; box-sizing: border-box; min-height: 48px; }
+#sleepNight { font-size: 24px; text-align: center; }
