@@ -511,3 +511,28 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 .fast-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .fast-row small { color: var(--muted); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .fr-bar { transition: none; } }
+
+/* v11 : corps */
+.nav.six { padding-left: 2px; padding-right: 2px; }
+.nav.six button { font-size: 10.5px; letter-spacing: -0.2px; }
+.body-card { margin-bottom: 12px; display: grid; gap: 10px; }
+.body-card .sub-title { margin: 0; }
+.w-big { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.w-big small { font-size: 16px; color: var(--muted); font-weight: 800; }
+.body-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.body-form label { display: grid; gap: 2px; font-weight: 800; font-size: 13px; flex: 1; min-width: 110px; }
+.body-form input, .fast-custom input[type="number"] { font: inherit; min-height: 44px; padding: 6px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); box-sizing: border-box; width: 100%; }
+.fast-custom input[type="number"] { width: 90px; }
+.body-form .btn { flex: none; }
+.mini-bar { height: 10px; border-radius: 9px; background: var(--bar-bg); overflow: hidden; }
+.mini-bar i { display: block; height: 100%; background: var(--orange); border-radius: 9px; transition: width .3s; }
+.wchart { width: 100%; height: auto; }
+.wchart polyline { fill: none; stroke: var(--orange); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wchart circle { fill: var(--orange); }
+.wchart .wc-goal { stroke: var(--green); stroke-width: 2; stroke-dasharray: 5 4; }
+.wk { display: flex; gap: 6px; align-items: flex-end; height: 70px; }
+.wk-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 2px; }
+.wk-col i { display: block; width: 100%; background: var(--chip-bg); border: 1px solid var(--line); border-radius: 6px 6px 2px 2px; min-height: 0; }
+.wk-col i.ok { background: var(--green); border-color: var(--green); }
+.wk-col span { font-size: 11px; font-weight: 800; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .mini-bar i { transition: none; } }

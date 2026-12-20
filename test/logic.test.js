@@ -844,3 +844,90 @@ test("jeûne : statistiques et nettoyage à l'import", () => {
   assert.strictEqual(clean.fasting.lastHours, 16);
   assert.strictEqual(L.sanitizeState({ goals: [], logs: {} }).fasting.history.length, 0); // anciennes sauvegardes
 });
+
+/* ---------- v11 : corps (poids, eau, sommeil) ---------- */
+test("poids : saisie bornée, effacement, conversion lb", () => {
+  const s = L.freshState();
+  assert.strictEqual(L.setWeight(s, "2026-12-01", 80.04), true);
+  assert.strictEqual(s.body.weights["2026-12-01"], 80);
+  assert.strictEqual(L.setWeight(s, "2026-12-01", 5), false);
+  assert.strictEqual(L.setWeight(s, "2026-12-01", 900), false);
+  assert.strictEqual(s.body.weights["2026-12-01"], 80);
+  assert.strictEqual(L.setWeight(s, "2026-12-01", ""), true);
+  assert.deepStrictEqual(s.body.weights, {});
+  assert.ok(Math.abs(L.kgToUnit(100, "lb") - 220.46) < 0.01);
+  assert.ok(Math.abs(L.unitToKg(220.46, "lb") - 100) < 0.01);
+  assert.strictEqual(L.kgToUnit(80, "kg"), 80);
+});
+test("poids cible : perte, progression, atteint, prise et maintien", () => {
+  const s = L.freshState();
+  L.setWeight(s, "2026-12-01", 90);
+  L.setWeightGoal(s, 80, "2026-12-01");
+  L.setWeight(s, "2026-12-08", 85);
+  let i = L.weightInfo(s, "2026-12-14");
+  assert.strictEqual(i.direction, "lose");
+  assert.strictEqual(i.pct, 0.5);
+  assert.strictEqual(i.remaining, 5);
+  assert.strictEqual(i.change, -5);
+  assert.strictEqual(i.reached, false);
+  L.setWeight(s, "2026-12-13", 79.5);
+  i = L.weightInfo(s, "2026-12-14");
+  assert.strictEqual(i.reached, true);
+  assert.strictEqual(i.pct, 1);
+  // prise
+  const g = L.freshState();
+  L.setWeight(g, "2026-12-01", 60); L.setWeightGoal(g, 65, "2026-12-01"); L.setWeight(g, "2026-12-10", 62.5);
+  i = L.weightInfo(g, "2026-12-14");
+  assert.strictEqual(i.direction, "gain"); assert.strictEqual(i.pct, 0.5);
+  // maintien
+  const m = L.freshState();
+  L.setWeight(m, "2026-12-01", 70); L.setWeightGoal(m, 70, "2026-12-01"); L.setWeight(m, "2026-12-10", 70.3);
+  i = L.weightInfo(m, "2026-12-14");
+  assert.strictEqual(i.direction, "keep"); assert.strictEqual(i.reached, true);
+  // retirer la cible
+  L.setWeightGoal(m, null, "2026-12-14");
+  assert.strictEqual(L.weightInfo(m, "2026-12-14").goal, null);
+});
+test("poids : tendance sur 7 jours et courbe limitée", () => {
+  const s = L.freshState();
+  [["2026-12-02", 82], ["2026-12-04", 82], ["2026-12-10", 80], ["2026-12-12", 80]].forEach(([k, v]) => L.setWeight(s, k, v));
+  const i = L.weightInfo(s, "2026-12-14");
+  assert.strictEqual(i.trend, -2);
+  assert.strictEqual(L.weightInfo(L.freshState(), "2026-12-14").last, null);
+  assert.deepStrictEqual(L.weightSeries(s, "2026-12-14", 7).map((p) => p.key), ["2026-12-10", "2026-12-12"]);
+  L.setWeight(s, "2027-01-05", 70); // dans le futur : ignoré pour « dernier relevé »
+  assert.strictEqual(L.weightInfo(s, "2026-12-14").last.kg, 80);
+});
+test("eau et sommeil : ajout, plancher à zéro, objectifs bornés, semaine", () => {
+  const s = L.freshState();
+  assert.strictEqual(L.addWater(s, "2026-12-14", 250), 250);
+  assert.strictEqual(L.addWater(s, "2026-12-14", 500), 750);
+  assert.strictEqual(L.addWater(s, "2026-12-14", -2000), 0);
+  assert.strictEqual(s.body.water["2026-12-14"], undefined);
+  L.addWater(s, "2026-12-14", 1500); L.addWater(s, "2026-12-13", 500);
+  assert.strictEqual(L.setSleep(s, "2026-12-14", 450), true);
+  assert.strictEqual(L.setSleep(s, "2026-12-13", 2000), false);
+  L.setBodyGoals(s, { waterMl: 99999, sleepMin: 10 });
+  assert.strictEqual(s.body.goal.waterMl, 8000);
+  assert.strictEqual(s.body.goal.sleepMin, 180);
+  const w = L.bodyWeek(s, "2026-12-14");
+  assert.strictEqual(w.days.length, 7);
+  assert.strictEqual(w.days[6].water, 1500);
+  assert.strictEqual(w.waterAvg, 1000);
+  assert.strictEqual(w.sleepAvg, 450);
+  L.setSleep(s, "2026-12-14", 0);
+  assert.strictEqual(L.bodyWeek(s, "2026-12-14").sleepAvg, 0);
+});
+test("corps : nettoyage à l'import, anciennes sauvegardes et onglet désactivé par défaut", () => {
+  assert.strictEqual(L.freshState().settings.bodyTab, false);
+  const old = L.sanitizeState({ goals: [], logs: {} });
+  assert.deepStrictEqual(old.body.weights, {});
+  assert.strictEqual(old.body.goal.waterMl, 2000);
+  assert.strictEqual(old.body.goal.sleepMin, 480);
+  const c = L.sanitizeState({ goals: [], logs: {}, settings: { bodyTab: true }, body: { unit: "lb", weights: { "2026-12-01": 80, bad: 70, "2026-12-02": -3 }, water: { "2026-12-01": "x" }, goal: { weight: 1000 } } });
+  assert.strictEqual(c.settings.bodyTab, true);
+  assert.strictEqual(c.body.unit, "lb");
+  assert.deepStrictEqual(c.body.weights, { "2026-12-01": 80 });
+  assert.deepStrictEqual(c.body.water, {});
+  assert.strictEqual(c.body.goal.weight, null);
+});

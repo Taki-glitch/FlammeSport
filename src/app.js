@@ -266,10 +266,105 @@
   });
   setInterval(() => { if (tab === "fasting" && !document.hidden) updateFastClock(); }, 1000);
 
+
+  /* ---------- Corps : poids, eau, sommeil ---------- */
+  const bunit = () => state.body.unit;
+  const num1 = (x) => (Math.round(x * 10) / 10).toLocaleString(I.locale, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+  const wTxt = (kg) => `${num1(L.kgToUnit(kg, bunit()))} ${bunit()}`;
+  const signed = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + num1(Math.abs(x));
+  const hTxt = (min) => `${Math.floor(min / 60)} h ${pad2(min % 60)}`;
+  function weightChartSvg(series, goalKg) {
+    if (series.length < 2) return "";
+    const W = 320, H = 130, P = 14;
+    const vals = series.map((p) => L.kgToUnit(p.kg, bunit())).concat(goalKg ? [L.kgToUnit(goalKg, bunit())] : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+    const t0 = L.parseKey(series[0].key).getTime(), t1 = L.parseKey(series[series.length - 1].key).getTime();
+    const x = (k) => P + ((L.parseKey(k).getTime() - t0) / Math.max(1, t1 - t0)) * (W - 2 * P);
+    const y = (v) => H - P - ((v - lo) / (hi - lo)) * (H - 2 * P);
+    const pts = series.map((p) => `${x(p.key).toFixed(1)},${y(L.kgToUnit(p.kg, bunit())).toFixed(1)}`).join(" ");
+    const goalLine = goalKg ? `<line class="wc-goal" x1="${P}" x2="${W - P}" y1="${y(L.kgToUnit(goalKg, bunit())).toFixed(1)}" y2="${y(L.kgToUnit(goalKg, bunit())).toFixed(1)}"/>` : "";
+    const dots = series.map((p) => `<circle cx="${x(p.key).toFixed(1)}" cy="${y(L.kgToUnit(p.kg, bunit())).toFixed(1)}" r="3"/>`).join("");
+    const label = t("Courbe de poids : de {a} à {b}", { a: wTxt(series[0].kg), b: wTxt(series[series.length - 1].kg) });
+    return `<svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${goalLine}<polyline points="${pts}"/>${dots}</svg>`;
+  }
+  function weekBars(days, key, goal, fmtV) {
+    const letters = days.map((d) => DAY_LETTERS[(L.parseKey(d.key).getDay() + 6) % 7]);
+    return days.map((d, i) => {
+      const v = d[key], pct = goal ? Math.min(100, (v / goal) * 100) : 0;
+      return `<div class="wk-col"><i class="${v >= goal ? "ok" : ""}" style="height:${Math.max(v ? 6 : 0, pct)}%" title="${esc(v ? fmtV(v) : "–")}"></i><span aria-hidden="true">${letters[i]}</span></div>`;
+    }).join("");
+  }
+  function renderBody() {
+    const b = state.body, info = L.weightInfo(state, today), wk = L.bodyWeek(state, today);
+    // Poids
+    let sum = "";
+    if (!info.last) sum = `<p class="hint">${t("Aucun relevé pour l'instant.")}</p>`;
+    else {
+      sum = `<div class="w-big">${wTxt(info.last.kg)}</div><div class="hint">${t("Dernier relevé : {d}", { d: new Date(L.parseKey(info.last.key)).toLocaleDateString(I.locale, { day: "numeric", month: "short" }) })}</div>`;
+      if (info.count > 1) sum += `<div class="recap-row"><span>${t("Depuis le départ")}</span><b>${signed(L.kgToUnit(info.change, bunit()))} ${bunit()}</b></div>`;
+      if (info.trend !== null) sum += `<div class="recap-row"><span>${t("Tendance sur 7 jours")}</span><b>${signed(L.kgToUnit(info.trend, bunit()))} ${bunit()}</b></div>`;
+      if (info.goal) {
+        sum += `<div class="recap-row"><span>${t("Poids cible")}</span><b>${wTxt(info.goal)}</b></div>`;
+        const msg = info.reached ? t("🎯 Objectif atteint !")
+          : info.direction === "keep" ? t("Tu es proche de ta cible.")
+          : t("Encore {x} pour atteindre ta cible", { x: `${num1(Math.abs(L.kgToUnit(info.remaining, bunit())))} ${bunit()}` });
+        sum += `<div class="mini-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((info.pct || 0) * 100)}" aria-label="${esc(t("Progression vers la cible"))}"><i style="width:${(info.pct || 0) * 100}%"></i></div><div class="hint">${msg}</div>`;
+      }
+    }
+    $("weightSummary").innerHTML = sum;
+    $("weightChart").innerHTML = weightChartSvg(L.weightSeries(state, today, 180), b.goal.weight);
+    if (!$("wDate").value) $("wDate").value = today;
+    $("wDate").max = today;
+    if (document.activeElement !== $("wGoal")) $("wGoal").value = b.goal.weight ? Math.round(L.kgToUnit(b.goal.weight, bunit()) * 10) / 10 : "";
+    $("wGoalClear").hidden = !b.goal.weight;
+    const keys = Object.keys(b.weights).sort().reverse().slice(0, 5);
+    $("weightList").innerHTML = keys.map((k) => `<div class="fast-row"><span>${esc(new Date(L.parseKey(k)).toLocaleDateString(I.locale, { weekday: "short", day: "numeric", month: "short" }))}</span><b>${wTxt(b.weights[k])} <button type="button" class="btn btn-ghost small" data-wdel="${k}" aria-label="${esc(t("Supprimer le relevé du {d}", { d: k }))}">✕</button></b></div>`).join("");
+    // Eau
+    const w = b.water[today] || 0, wg = b.goal.waterMl;
+    $("waterSummary").innerHTML = `<div class="w-big">${(w / 1000).toLocaleString(I.locale, { maximumFractionDigits: 2 })} L <small>/ ${(wg / 1000).toLocaleString(I.locale, { maximumFractionDigits: 2 })} L</small></div>${w >= wg ? `<div class="hint">${t("🎯 Objectif atteint !")}</div>` : ""}`;
+    $("waterBar").style.width = Math.min(100, (w / wg) * 100) + "%";
+    if (document.activeElement !== $("waterGoal")) $("waterGoal").value = wg;
+    $("waterWeek").innerHTML = weekBars(wk.days, "water", wg, (v) => `${v} ml`);
+    // Sommeil
+    if (document.activeElement !== $("sleepH")) $("sleepH").value = b.sleep[today] ? Math.round((b.sleep[today] / 60) * 100) / 100 : "";
+    if (document.activeElement !== $("sleepGoal")) $("sleepGoal").value = b.goal.sleepMin / 60;
+    $("sleepSummary").innerHTML = wk.sleepAvg ? `<div class="recap-row"><span>${t("Moyenne sur 7 jours")}</span><b>${hTxt(wk.sleepAvg)}</b></div>` : "";
+    $("sleepWeek").innerHTML = weekBars(wk.days, "sleep", b.goal.sleepMin, hTxt);
+  }
+  const bodyChanged = () => { save(); renderBody(); };
+  $("wSave").addEventListener("click", () => {
+    const v = L.unitToKg($("wValue").value, bunit());
+    const key = $("wDate").value || today;
+    if (!$("wValue").value || key > today || !L.setWeight(state, key, v)) { toast(t("Valeur non valide")); return; }
+    $("wValue").value = "";
+    bodyChanged(); toast(t("Poids enregistré"));
+  });
+  $("wGoalSave").addEventListener("click", () => {
+    if (!L.setWeightGoal(state, L.unitToKg($("wGoal").value, bunit()), today)) { toast(t("Valeur non valide")); return; }
+    bodyChanged(); toast(t("Poids cible enregistré"));
+  });
+  $("wGoalClear").addEventListener("click", () => { L.setWeightGoal(state, null, today); $("wGoal").value = ""; bodyChanged(); });
+  $("weightList").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-wdel]");
+    if (b) { L.setWeight(state, b.dataset.wdel, null); bodyChanged(); }
+  });
+  $("waterBtns").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-w]");
+    if (b) { L.addWater(state, today, Number(b.dataset.w)); bodyChanged(); }
+  });
+  $("waterGoal").addEventListener("change", (e) => { L.setBodyGoals(state, { waterMl: e.target.value }); bodyChanged(); e.target.value = state.body.goal.waterMl; });
+  $("sleepH").addEventListener("change", (e) => { L.setSleep(state, today, Number(e.target.value) * 60); bodyChanged(); });
+  $("sleepGoal").addEventListener("change", (e) => { L.setBodyGoals(state, { sleepMin: Number(e.target.value) * 60 }); bodyChanged(); e.target.value = state.body.goal.sleepMin / 60; });
+
   /* ---------- Rendu ---------- */
   function render() {
     sim = L.simulate(state, today);
     applyTheme();
+    $("navBody").hidden = !state.settings.bodyTab;
+    document.querySelector(".nav").classList.toggle("six", !!state.settings.bodyTab);
+    if (!state.settings.bodyTab && tab === "body") showTab("today");
+    if (tab === "body") renderBody();
     renderHeader();
     renderBanner();
     renderToday();
@@ -547,13 +642,14 @@
   /* ---------- Navigation ---------- */
   function showTab(name) {
     tab = name;
-    ["today", "calendar", "stats", "fasting", "badges"].forEach((id) => { $("tab-" + id).hidden = id !== name; });
+    ["today", "calendar", "stats", "fasting", "body", "badges"].forEach((id) => { $("tab-" + id).hidden = id !== name; });
     document.querySelectorAll(".nav button").forEach((b) => {
       const on = b.dataset.tab === name;
       b.classList.toggle("on", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     if (name === "fasting") renderFasting();
+    if (name === "body") renderBody();
     scrollTo(0, 0);
   }
   document.querySelector(".nav").addEventListener("click", (e) => {
@@ -991,6 +1087,8 @@
     $("flameSel").value = L.activeFlame(state, sim.best);
     $("soundsOn").checked = state.settings.sounds;
     $("vibrationOn").checked = state.settings.vibration !== false;
+    $("bodyOn").checked = !!state.settings.bodyTab;
+    $("weightUnit").value = state.body.unit;
     $("langSel").value = I.pref;
     $("templateSel").innerHTML = L.TEMPLATES.map((tp, i) => `<option value="${i}">${esc(tp.emoji)} ${esc(t(tp.name))} (${fmt(tp.target)} ${esc(t(tp.unit))})</option>`).join("");
     $("programSel").innerHTML = L.PROGRAMS.map((p, i) => `<option value="${i}">${esc(p.goal.emoji)} ${esc(t(p.name))}</option>`).join("");
@@ -1007,6 +1105,8 @@
   $("themeSel").addEventListener("change", (e) => { state.settings.theme = e.target.value; save(); applyTheme(); });
   $("flameSel").addEventListener("change", (e) => { state.settings.flame = e.target.value; save(); applyTheme(); });
   $("accentSel").addEventListener("change", (e) => { state.settings.accent = e.target.value; save(); applyTheme(); });
+  $("bodyOn").addEventListener("change", (e) => { state.settings.bodyTab = e.target.checked; save(); render(); });
+  $("weightUnit").addEventListener("change", (e) => { state.body.unit = e.target.value === "lb" ? "lb" : "kg"; save(); renderBody(); });
   $("vibrationOn").addEventListener("change", (e) => { state.settings.vibration = e.target.checked; save(); if (e.target.checked && navigator.vibrate) navigator.vibrate(40); });
   $("soundsOn").addEventListener("change", (e) => { state.settings.sounds = e.target.checked; save(); if (e.target.checked) chime("goal"); });
   $("langSel").addEventListener("change", (e) => { I.setPref(e.target.value); location.reload(); });
