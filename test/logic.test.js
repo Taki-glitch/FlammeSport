@@ -931,3 +931,30 @@ test("corps : nettoyage à l'import, anciennes sauvegardes et onglet désactivé
   assert.deepStrictEqual(c.body.water, {});
   assert.strictEqual(c.body.goal.weight, null);
 });
+
+/* ---------- v12 : sommeil avec horaires ---------- */
+test("sommeil : durée calculée entre coucher et lever, minuit franchi ou non", () => {
+  assert.strictEqual(L.sleepDuration("23:30", "07:00"), 450);
+  assert.strictEqual(L.sleepDuration("01:00", "08:30"), 450);
+  assert.strictEqual(L.sleepDuration("22:15", "06:15"), 480);
+  assert.strictEqual(L.sleepDuration("07:00", "07:00"), null);
+  assert.strictEqual(L.sleepDuration("25:00", "07:00"), null);
+  assert.strictEqual(L.sleepDuration("", "07:00"), null);
+});
+test("sommeil : horaires enregistrés avec la durée, effacés par une durée directe", () => {
+  const s = L.freshState();
+  assert.strictEqual(L.setSleepTimes(s, "2026-12-14", "23:00", "06:45"), 465);
+  assert.strictEqual(s.body.sleep["2026-12-14"], 465);
+  assert.deepStrictEqual(s.body.sleepTimes["2026-12-14"], { bed: "23:00", wake: "06:45" });
+  assert.strictEqual(L.setSleepTimes(s, "2026-12-14", "08:00", "08:00"), null);
+  assert.strictEqual(s.body.sleep["2026-12-14"], 465); // inchangé
+  assert.strictEqual(L.bodyWeek(s, "2026-12-14").sleepAvg, 465);
+  L.setSleep(s, "2026-12-14", 0);
+  assert.strictEqual(s.body.sleepTimes["2026-12-14"], undefined);
+  assert.strictEqual(s.body.sleep["2026-12-14"], undefined);
+});
+test("sommeil : horaires nettoyés à l'import", () => {
+  const c = L.sanitizeState({ goals: [], logs: {}, body: { sleepTimes: { "2026-12-01": { bed: "23:00", wake: "07:00" }, "2026-12-02": { bed: "99:00", wake: "07:00" }, bad: { bed: "22:00", wake: "06:00" } } } });
+  assert.deepStrictEqual(Object.keys(c.body.sleepTimes), ["2026-12-01"]);
+  assert.deepStrictEqual(L.sanitizeState({ goals: [], logs: {} }).body.sleepTimes, {});
+});

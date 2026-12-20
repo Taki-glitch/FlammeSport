@@ -2,6 +2,11 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Coucher (hier soir)": "Schlafengehen (gestern Abend)",
+    "Lever (ce matin)": "Aufstehen (heute Morgen)",
+    "Effacer cette nuit": "Diese Nacht löschen",
+    "Durée : {d}": "Dauer: {d}",
+    "Le coucher et le lever doivent être différents": "Zubettgehen und Aufstehen müssen sich unterscheiden",
     "Courbe de poids : de {a} à {b}": "Gewichtskurve: von {a} auf {b}",
     "Aucun relevé pour l'instant.": "Noch keine Einträge.",
     "Dernier relevé : {d}": "Letzter Eintrag: {d}",
@@ -26,7 +31,6 @@
     "💧 Eau": "💧 Wasser",
     "Objectif (ml par jour)": "Ziel (ml pro Tag)",
     "😴 Sommeil": "😴 Schlaf",
-    "Cette nuit (heures)": "Letzte Nacht (Stunden)",
     "Objectif (heures)": "Ziel (Stunden)",
     "Ces suivis sont facultatifs et ne changent pas ta série. Le poids n'est qu'un indicateur parmi d'autres : pour fixer un objectif adapté, un professionnel de santé peut t'aider.": "Diese Aufzeichnungen sind freiwillig und beeinflussen deine Serie nicht. Das Gewicht ist nur ein Indikator unter vielen: Eine medizinische Fachperson kann dir helfen, ein passendes Ziel zu setzen.",
     "Corps": "Körper",

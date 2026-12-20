@@ -268,6 +268,7 @@
 
 
   /* ---------- Corps : poids, eau, sommeil ---------- */
+  let sleepEditing = false;
   const bunit = () => state.body.unit;
   const num1 = (x) => (Math.round(x * 10) / 10).toLocaleString(I.locale, { minimumFractionDigits: 0, maximumFractionDigits: 1 });
   const wTxt = (kg) => `${num1(L.kgToUnit(kg, bunit()))} ${bunit()}`;
@@ -327,7 +328,11 @@
     if (document.activeElement !== $("waterGoal")) $("waterGoal").value = wg;
     $("waterWeek").innerHTML = weekBars(wk.days, "water", wg, (v) => `${v} ml`);
     // Sommeil
-    if (document.activeElement !== $("sleepH")) $("sleepH").value = b.sleep[today] ? Math.round((b.sleep[today] / 60) * 100) / 100 : "";
+    const st = b.sleepTimes[today];
+    if (st) { $("bedTime").value = st.bed; $("wakeTime").value = st.wake; sleepEditing = false; }
+    else if (!sleepEditing) { $("bedTime").value = ""; $("wakeTime").value = ""; }
+    $("sleepNight").textContent = b.sleep[today] ? t("Durée : {d}", { d: hTxt(b.sleep[today]) }) : "";
+    $("sleepClear").hidden = !b.sleep[today];
     if (document.activeElement !== $("sleepGoal")) $("sleepGoal").value = b.goal.sleepMin / 60;
     $("sleepSummary").innerHTML = wk.sleepAvg ? `<div class="recap-row"><span>${t("Moyenne sur 7 jours")}</span><b>${hTxt(wk.sleepAvg)}</b></div>` : "";
     $("sleepWeek").innerHTML = weekBars(wk.days, "sleep", b.goal.sleepMin, hTxt);
@@ -354,7 +359,15 @@
     if (b) { L.addWater(state, today, Number(b.dataset.w)); bodyChanged(); }
   });
   $("waterGoal").addEventListener("change", (e) => { L.setBodyGoals(state, { waterMl: e.target.value }); bodyChanged(); e.target.value = state.body.goal.waterMl; });
-  $("sleepH").addEventListener("change", (e) => { L.setSleep(state, today, Number(e.target.value) * 60); bodyChanged(); });
+  function sleepTimesChanged() {
+    const bed = $("bedTime").value, wake = $("wakeTime").value;
+    if (!bed || !wake) { sleepEditing = true; return; } // on attend la deuxième heure
+    if (!L.setSleepTimes(state, today, bed, wake)) { toast(t("Le coucher et le lever doivent être différents")); return; }
+    bodyChanged();
+  }
+  $("bedTime").addEventListener("change", sleepTimesChanged);
+  $("wakeTime").addEventListener("change", sleepTimesChanged);
+  $("sleepClear").addEventListener("click", () => { L.setSleep(state, today, 0); sleepEditing = false; bodyChanged(); });
   $("sleepGoal").addEventListener("change", (e) => { L.setBodyGoals(state, { sleepMin: Number(e.target.value) * 60 }); bodyChanged(); e.target.value = state.body.goal.sleepMin / 60; });
 
   /* ---------- Rendu ---------- */
