@@ -13,6 +13,10 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v8**
+- **Réordonner les exercices** : flèches ▲ ▼ dans les réglages, l'ordre s'applique à l'écran du jour
+- **Tes habitudes** (onglet Stats) : moyenne de jours validés par semaine, meilleure semaine et jour de la semaine le plus réussi sur 12 mois
+
 **Nouveautés v7**
 - **Flammes à débloquer** : bleue à 7 jours de record, violette à 30, verte à 100 (réglages → Apparence). Le palier de série annonce la nouvelle flamme ; les flammes verrouillées restent visibles.
 - **Notification de fin de repos / de chrono** : si tu as accepté les notifications et que tu quittes l'appli pendant un repos ou un temps chronométré, une notification locale te prévient. C'est du « meilleur effort » : téléphone verrouillé, surtout sur iPhone, le système peut suspendre la page et la notification peut arriver en retard ou pas du tout (une vraie alerte appli fermée demanderait un petit serveur).

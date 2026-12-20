@@ -21,6 +21,12 @@
   const DICTS = {};
 
   const EN = {
+    "Moyenne par semaine": "Average per week",
+    "Meilleure semaine": "Best week",
+    "Jour le plus réussi": "Most successful weekday",
+    "Monter {name}": "Move {name} up",
+    "Descendre {name}": "Move {name} down",
+    "📈 Tes habitudes": "📈 Your habits",
     "Reviens sur FlammeSport pour continuer.": "Come back to FlammeSport to carry on.",
     "🔓 Nouvelle flamme débloquée : {name}": "🔓 New flame unlocked: {name}",
     "⏱ Repos terminé !": "⏱ Rest over!",

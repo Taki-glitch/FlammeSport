@@ -731,3 +731,35 @@ test("chaque flamme se débloque à un palier de série existant", () => {
   const paliers = L.MILESTONES;
   L.FLAMES.filter((f) => f.days > 0).forEach((f) => assert.ok(paliers.includes(f.days), `palier ${f.days}`));
 });
+
+/* ---------- v8 : ordre des exercices, habitudes ---------- */
+test("moveGoal : échange avec le voisin actif, sans sortir de la liste", () => {
+  const s = L.freshState();
+  const ids = () => s.goals.map((g) => g.id);
+  const first = ids()[0], second = ids()[1];
+  assert.strictEqual(L.moveGoal(s, first, -1, "2026-12-14"), false);
+  assert.strictEqual(L.moveGoal(s, first, 1, "2026-12-14"), true);
+  assert.deepStrictEqual(ids().slice(0, 2), [second, first]);
+  assert.strictEqual(L.moveGoal(s, ids()[ids().length - 1], 1, "2026-12-14"), false);
+});
+test("moveGoal : saute les exercices archivés", () => {
+  const s = L.freshState();
+  const [a, b, c] = s.goals;
+  L.archiveGoal(b, "2026-12-14");
+  assert.strictEqual(L.moveGoal(s, a.id, 1, "2026-12-14"), true);
+  const order = s.goals.map((g) => g.id);
+  assert.ok(order.indexOf(c.id) < order.indexOf(a.id));
+});
+test("habits : moyenne, meilleure semaine, jour le plus réussi", () => {
+  const s = L.freshState();
+  const g = s.goals[0];
+  s.goals = [L.makeGoal({ id: "x", name: "X", unit: "rép.", target: 10, step: 5 }, "2026-01-01")];
+  assert.strictEqual(L.habits(s, "2026-12-14").bestWeekday, null);
+  ["2026-12-01", "2026-12-08", "2026-12-02", "2026-12-03"].forEach((k) => L.setValue(s, k, "x", 10)); // mar, mar, mer, jeu
+  const h = L.habits(s, "2026-12-14");
+  assert.strictEqual(h.done, 4);
+  assert.strictEqual(h.bestWeekday, 1); // mardi
+  assert.strictEqual(h.bestWeek, 3);
+  assert.strictEqual(h.perWeek, 1.3); // 4 jours sur 3 semaines (la semaine en cours compte)
+  assert.ok(g);
+});

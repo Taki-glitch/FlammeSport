@@ -741,6 +741,41 @@
       .map((g) => ({ goalId: g.id, name: g.name, emoji: g.emoji, unit: g.unit, best: bestDay(state, g.id) }));
   }
 
+  /* ---------- v8 : ordre des exercices, habitudes ---------- */
+
+  /** Déplace un exercice d'un cran (dir = -1 vers le haut, +1 vers le bas) parmi les exercices actifs. Renvoie true si ça a bougé. */
+  function moveGoal(state, id, dir, todayKey) {
+    const act = state.goals.filter((g) => isActive(g, todayKey));
+    const i = act.findIndex((g) => g.id === id);
+    const j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= act.length) return false;
+    const a = state.goals.indexOf(act[i]), b = state.goals.indexOf(act[j]);
+    [state.goals[a], state.goals[b]] = [state.goals[b], state.goals[a]];
+    return true;
+  }
+
+  /** Habitudes sur les 12 derniers mois : jour de la semaine le plus réussi, meilleure semaine, moyenne par semaine. */
+  function habits(state, todayKey) {
+    const cols = yearGrid(state, todayKey);
+    const perDay = [0, 0, 0, 0, 0, 0, 0];
+    let bestWeek = 0, done = 0, firstWeek = -1;
+    cols.forEach((col, w) => {
+      let n = 0;
+      col.forEach((d, i) => { if (d.status === "done") { n++; perDay[i]++; } });
+      done += n;
+      if (n > bestWeek) bestWeek = n;
+      if (n > 0 && firstWeek < 0) firstWeek = w;
+    });
+    let bestDayIdx = -1;
+    perDay.forEach((n, i) => { if (n > 0 && (bestDayIdx < 0 || n > perDay[bestDayIdx])) bestDayIdx = i; });
+    const weeks = firstWeek < 0 ? 0 : cols.length - firstWeek;
+    return {
+      done, bestWeek, perDay,
+      bestWeekday: bestDayIdx >= 0 && done >= 3 ? bestDayIdx : null,
+      perWeek: weeks ? Math.round((done / weeks) * 10) / 10 : 0,
+    };
+  }
+
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
   function yearGrid(state, todayKey, weeks) {
     const n = weeks || 53;
@@ -828,7 +863,7 @@
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
-    bestDay, isRecord, records, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
+    bestDay, isRecord, records, moveGoal, habits, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,
   };
