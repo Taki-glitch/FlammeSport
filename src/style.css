@@ -548,3 +548,18 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 #wGoalClear { min-height: 44px; }
 .body-card .btn-block { width: 100%; box-sizing: border-box; min-height: 48px; }
 #sleepNight { font-size: 24px; text-align: center; }
+
+/* iOS Safari : les champs date / heure ont une largeur et une hauteur propres qui débordent de la grille */
+.body-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.body-grid input, .fast-custom input {
+  -webkit-appearance: none; appearance: none;
+  display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+  height: 48px; min-height: 48px; line-height: 1.2; margin: 0;
+}
+.fast-custom input[type="number"] { width: 90px; }
+.fast-custom input[type="datetime-local"] { flex: 1; max-width: 250px; }
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; min-height: 1.2em; margin: 0; }
+input[type="date"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit { padding: 0; }

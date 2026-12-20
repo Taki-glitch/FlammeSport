@@ -13,6 +13,8 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Correctif v12.1** : champs date / heure de la page Corps (et du jeûne) corrigés pour iPhone — ils ne se chevauchent plus et gardent la même hauteur que les autres champs.
+
 **Nouveautés v12**
 - **Sommeil** : tu indiques l'heure du coucher et celle du lever, la durée se calcule toute seule (minuit franchi compris) ; bouton pour effacer la nuit
 - **Page Corps** : formulaires et boutons réorganisés pour s'adapter aux petits écrans
