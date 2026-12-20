@@ -763,3 +763,24 @@ test("habits : moyenne, meilleure semaine, jour le plus réussi", () => {
   assert.strictEqual(h.perWeek, 1.3); // 4 jours sur 3 semaines (la semaine en cours compte)
   assert.ok(g);
 });
+
+/* ---------- v9 : CSV, vibration ---------- */
+test("toCSV : une ligne par exercice et par jour, note sur la première, protection des formules", () => {
+  const s = L.freshState();
+  s.goals = [L.makeGoal({ id: "x", name: "Pompes", unit: "rép.", target: 10, step: 5 }, "2026-01-01"), L.makeGoal({ id: "y", name: "=Course; \"vite\"", unit: "km", target: 1, step: 1 }, "2026-01-01")];
+  L.setValue(s, "2026-12-02", "x", 12);
+  L.setValue(s, "2026-12-02", "y", 3.5);
+  L.setNote(s, "2026-12-02", { mood: 4, text: "bien; très bien" });
+  L.setNote(s, "2026-12-03", { text: "repos" });
+  const lines = L.toCSV(s).trim().split("\n");
+  assert.strictEqual(lines[0], "date;exercice;valeur;unite;ressenti;note");
+  assert.strictEqual(lines[1], '2026-12-02;Pompes;12;rép.;4;"bien; très bien"');
+  assert.strictEqual(lines[2], `2026-12-02;"'=Course; ""vite""";3.5;km;;`);
+  assert.strictEqual(lines[3], "2026-12-03;;;;;repos");
+});
+test("vibration : activée par défaut, désactivable", () => {
+  assert.strictEqual(L.freshState().settings.vibration, true);
+  const s = L.sanitizeState({ goals: [], logs: {}, settings: { vibration: false } });
+  assert.strictEqual(s.settings.vibration, false);
+  assert.strictEqual(L.sanitizeState({ goals: [], logs: {} }).settings.vibration, true);
+});

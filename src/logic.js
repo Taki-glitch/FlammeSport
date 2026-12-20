@@ -580,7 +580,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, reminder: { enabled: false, time: "19:00" } } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, reminder: { enabled: false, time: "19:00" } } };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -665,6 +665,7 @@
       accent: ACCENTS.includes(rs.accent) ? rs.accent : "green",
       flame: FLAMES.some((f) => f.id === rs.flame) ? rs.flame : "classic",
       sounds: !!rs.sounds,
+      vibration: rs.vibration !== false,
       reminder: {
         enabled: !!r.enabled,
         time: /^\d{2}:\d{2}$/.test(r.time) ? r.time : "19:00",
@@ -776,6 +777,30 @@
     };
   }
 
+  /* ---------- v9 : export CSV ---------- */
+  const csvCell = (v) => {
+    let s = String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // évite l'exécution de formules dans un tableur
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  /** Historique en CSV (séparateur « ; » pour Excel en français) : date;exercice;valeur;unité;ressenti;note. Une ligne par exercice et par jour. */
+  function toCSV(state) {
+    const names = {};
+    state.goals.forEach((g) => { names[g.id] = { name: g.name, unit: g.unit }; });
+    const keys = Array.from(new Set(Object.keys(state.logs).concat(Object.keys(state.notes || {})))).sort();
+    const rows = [["date", "exercice", "valeur", "unite", "ressenti", "note"]];
+    for (const k of keys) {
+      const day = state.logs[k] || {}, n = getNote(state, k);
+      const ids = Object.keys(day).filter((id) => day[id] > 0);
+      if (!ids.length && (n.mood || n.text)) rows.push([k, "", "", "", n.mood || "", n.text || ""]);
+      ids.forEach((id, i) => {
+        const g = names[id] || { name: id, unit: "" };
+        rows.push([k, g.name, day[id], g.unit, i === 0 ? n.mood || "" : "", i === 0 ? n.text || "" : ""]);
+      });
+    }
+    return rows.map((r) => r.map(csvCell).join(";")).join("\n") + "\n";
+  }
+
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
   function yearGrid(state, todayKey, weeks) {
     const n = weeks || 53;
@@ -863,7 +888,7 @@
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
-    bestDay, isRecord, records, moveGoal, habits, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
+    bestDay, isRecord, records, moveGoal, habits, toCSV, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,
   };

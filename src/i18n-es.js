@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Vibrations": "Vibración",
+    "Exporter en tableur (CSV)": "Exportar a hoja de cálculo (CSV)",
     "Moyenne par semaine": "Media por semana",
     "Meilleure semaine": "Mejor semana",
     "Jour le plus réussi": "Día con más éxito",

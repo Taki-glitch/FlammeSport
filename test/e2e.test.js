@@ -806,3 +806,31 @@ test("habitudes : le bloc apparaît dans Stats une fois des jours validés", asy
   assert.match(await page.locator("#habits").innerText(), /mardi/i);
   assert.deepStrictEqual(errors, []);
 });
+
+/* ===================== v9 ===================== */
+
+test("export CSV : le fichier téléchargé contient l'historique", async (t) => {
+  const { page, errors } = await open(t);
+  await seedOne(page, ["2026-12-12", "2026-12-13"]);
+  await page.reload();
+  await page.click("#openSettings");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#exportCsv")]);
+  assert.match(dl.suggestedFilename(), /^flammesport-2026-12-14\.csv$/);
+  const text = require("node:fs").readFileSync(await dl.path(), "utf8");
+  assert.match(text, /date;exercice;valeur;unite;ressenti;note/);
+  assert.match(text, /2026-12-13;Pompes;10;rép\./);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("vibrations : réglage mémorisé et coupant navigator.vibrate", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => { window.__v = 0; navigator.vibrate = () => { window.__v++; return true; }; });
+  await page.click("#openSettings");
+  assert.strictEqual(await page.locator("#vibrationOn").isChecked(), true);
+  await page.uncheck("#vibrationOn");
+  assert.strictEqual(await page.evaluate(() => window.__v), 0); // pas de vibration de confirmation quand on coupe
+  await page.reload();
+  await page.click("#openSettings");
+  assert.strictEqual(await page.locator("#vibrationOn").isChecked(), false);
+  assert.deepStrictEqual(errors, []);
+});
