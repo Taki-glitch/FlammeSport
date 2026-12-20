@@ -10,7 +10,7 @@
   const STORAGE_KEY = "flammesport:v1"; // même clé depuis la v1 : les données sont migrées automatiquement
   const BACKUP_KEY = "flammesport:backups";
   const ONBOARD_KEY = "flammesport:onboarded"; // propre à l'appareil : l'accueil guidé n'est montré qu'une fois
-  const DAY_LETTERS = I.lang === "fr" ? ["L", "M", "M", "J", "V", "S", "D"] : ["M", "T", "W", "T", "F", "S", "S"];
+  const DAY_LETTERS = { fr: ["L", "M", "M", "J", "V", "S", "D"], es: ["L", "M", "X", "J", "V", "S", "D"], de: ["M", "D", "M", "D", "F", "S", "S"] }[I.lang] || ["M", "T", "W", "T", "F", "S", "S"];
   // 14 décembre 2026 = un lundi : sert à obtenir les noms des jours dans la langue de l'appareil
   const dayName = (i, style) => new Date(2026, 11, 14 + i, 12).toLocaleDateString(I.locale, { weekday: style || "short" });
   const ICONS = { done: "🔥", partial: "•", frozen: "❄️", pause: "⏸", rest: "zz", none: "", future: "" };
@@ -22,7 +22,7 @@
   };
   const EMOJIS = ["💪", "🏃", "🚶", "🚴", "🏊", "🧘", "🤸", "🏋️", "🧗", "🦵", "🔥", "⚡", "⭐", "🎯", "🥊", "🏓", "🎾", "⚽", "🏀", "🏐",
     "🏸", "🥋", "🪢", "👟", "🥇", "🏆", "💧", "🌿", "🌞", "🌙", "❤️", "🧠", "🦶", "🛹", "⛸️", "🏂", "🚣", "🤾", "🍎", "🎵"];
-  const isCountUnit = (u) => /^(rép|reps?)/i.test(u); // unité « répétitions » : le compteur 👆 est proposé
+  const isCountUnit = (u) => /^(rép|reps?|wdh)/i.test(u); // unité « répétitions » : le compteur 👆 est proposé
 
   /* ---------- Stockage ---------- */
   function load() {
@@ -40,6 +40,8 @@
     const th = state.settings.theme;
     const root = document.documentElement;
     if (th === "light" || th === "dark") root.dataset.theme = th; else delete root.dataset.theme;
+    const fl = L.activeFlame(state, sim.best);
+    if (fl !== "classic") root.dataset.flame = fl; else delete root.dataset.flame;
     const ac = state.settings.accent;
     if (ac && ac !== "green") root.dataset.accent = ac; else delete root.dataset.accent;
     const dark = th === "dark" || (th !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -137,6 +139,24 @@
         o.start(t0); o.stop(t0 + 0.4);
       });
     } catch (e) { /* pas de son */ }
+  }
+
+  /* Fin de repos / de chrono : si la page est en arrière-plan, une notification locale prévient (permission déjà accordée).
+   * Au mieux : certains téléphones gèlent la page écran verrouillé, et le délai est alors repoussé. */
+  let restAlert = null;
+  function restNotifyCancel() { clearTimeout(restAlert); restAlert = null; }
+  function restNotify(endAt, title, body) {
+    restNotifyCancel();
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    restAlert = setTimeout(async () => {
+      restAlert = null;
+      if (!document.hidden) return; // au premier plan : le bip suffit
+      const opts = { body: body || t("Reviens sur FlammeSport pour continuer."), icon: "icons/icon-192.png", tag: "flammesport-rest", vibrate: [200, 100, 200] };
+      try {
+        const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+        if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+      } catch (e) { /* ignoré */ }
+    }, Math.max(0, endAt - Date.now()));
   }
 
   /* ---------- Rendu ---------- */
@@ -479,7 +499,9 @@
   function showMilestone(ms) {
     $("msNum").textContent = ms.days;
     $("msTitle").textContent = `${ms.emoji} ${ms.title}`;
-    $("msSub").textContent = t("{n} jours de suite", { n: ms.days }) + " 🔥";
+    const fl = L.FLAMES.find((f) => f.days === ms.days);
+    $("msSub").textContent = t("{n} jours de suite", { n: ms.days }) + " 🔥" +
+      (fl ? "\n" + t("🔓 Nouvelle flamme débloquée : {name}", { name: t(fl.name) }) : "");
     const d = $("milestone");
     if (!d.open) d.showModal();
   }
@@ -653,6 +675,7 @@
     const b = e.target.closest("button[data-rest]");
     if (!b) return;
     sess.restEnd = Date.now() + Number(b.dataset.rest) * 1000;
+    restNotify(sess.restEnd, t("⏱ Repos terminé !"));
     updateSession();
   });
   $("sessAdd").addEventListener("click", () => {
@@ -663,7 +686,7 @@
     $("session").close();
     change(() => L.addValue(state, key, g.id, amount), `+${fmt(amount)} ${g.unit} · ${g.name}`);
   });
-  $("session").addEventListener("close", () => { clearInterval(sess.timer); sess.timer = null; sess.restEnd = 0; });
+  $("session").addEventListener("close", () => { restNotifyCancel(); clearInterval(sess.timer); sess.timer = null; sess.restEnd = 0; });
 
 
   /* ---------- Séance guidée ---------- */
@@ -693,6 +716,7 @@
     if (gd.idx >= gd.steps.length) { gdFinish(); return; }
     const st = gd.steps[gd.idx];
     gd.running = false;
+    restNotifyCancel();
     $("gdProgress").textContent = t("Étape {i}/{n}", { i: gd.idx + 1, n: gd.steps.length });
     gdSet("gdSkip", st.kind === "work");
     if (st.kind === "work") {
@@ -708,12 +732,14 @@
       $("gdHint").textContent = next ? t("Prochain : {name}", { name: next.name }) : "";
       $("gdDone").textContent = t("Passer");
       gd.endAt = Date.now() + st.seconds * 1000; gd.running = true;
+      restNotify(gd.endAt, t("⏱ Repos terminé !"), next ? t("Prochain : {name}", { name: next.name }) : "");
     } else {
       $("gdEmoji").textContent = "🤸";
       $("gdName").textContent = t("Échauffement");
       $("gdHint").textContent = t("Mobilité des épaules, rotations de hanches, petits sauts, montées de genoux.");
       $("gdDone").textContent = t("Passer");
       gd.endAt = Date.now() + st.seconds * 1000; gd.running = true;
+      restNotify(gd.endAt, t("⏱ Échauffement terminé !"));
     }
     gdTick();
   }
@@ -740,7 +766,7 @@
     const st = gd.steps[gd.idx];
     if (!st) return;
     if (st.kind !== "work") { gd.idx++; gdShow(); return; }
-    if (st.timed && !gd.running) { gd.endAt = Date.now() + st.amount * 1000; gd.running = true; $("gdDone").textContent = t("Fait ✓"); gdTick(); return; }
+    if (st.timed && !gd.running) { gd.endAt = Date.now() + st.amount * 1000; gd.running = true; restNotify(gd.endAt, t("⏱ Temps écoulé !")); $("gdDone").textContent = t("Fait ✓"); gdTick(); return; }
     // exercice chronométré arrêté avant la fin : on compte le temps réellement tenu
     const amount = st.timed ? Math.max(1, Math.round(st.amount - (gd.endAt - Date.now()) / 1000)) : st.amount;
     gdComplete(Math.min(amount, st.amount));
@@ -763,7 +789,7 @@
 
   // Fermeture (Terminer, ✕ ou Échap) : on enregistre ce qui a été fait, en une seule fois et annulable
   $("guided").addEventListener("close", () => {
-    clearInterval(gd.timer); gd.timer = null; gd.running = false;
+    restNotifyCancel(); clearInterval(gd.timer); gd.timer = null; gd.running = false;
     if (gd.lock) { gd.lock.release().catch(() => { /* ignoré */ }); gd.lock = null; }
     if (gd.applied) return;
     gd.applied = true;
@@ -842,6 +868,11 @@
     $("remindTime").value = r.time;
     $("themeSel").value = state.settings.theme;
     $("accentSel").value = state.settings.accent;
+    $("flameSel").innerHTML = L.FLAMES.map((f) => {
+      const ok = sim.best >= f.days;
+      return `<option value="${f.id}" ${ok ? "" : "disabled"}>${ok ? "" : "🔒 "}${esc(t(f.name))}${ok ? "" : " · " + esc(t("{n} jours de suite", { n: f.days }))}</option>`;
+    }).join("");
+    $("flameSel").value = L.activeFlame(state, sim.best);
     $("soundsOn").checked = state.settings.sounds;
     $("langSel").value = I.pref;
     $("templateSel").innerHTML = L.TEMPLATES.map((tp, i) => `<option value="${i}">${esc(tp.emoji)} ${esc(t(tp.name))} (${fmt(tp.target)} ${esc(t(tp.unit))})</option>`).join("");
@@ -857,6 +888,7 @@
   }
 
   $("themeSel").addEventListener("change", (e) => { state.settings.theme = e.target.value; save(); applyTheme(); });
+  $("flameSel").addEventListener("change", (e) => { state.settings.flame = e.target.value; save(); applyTheme(); });
   $("accentSel").addEventListener("change", (e) => { state.settings.accent = e.target.value; save(); applyTheme(); });
   $("soundsOn").addEventListener("change", (e) => { state.settings.sounds = e.target.checked; save(); if (e.target.checked) chime("goal"); });
   $("langSel").addEventListener("change", (e) => { I.setPref(e.target.value); location.reload(); });

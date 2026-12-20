@@ -721,3 +721,60 @@ for (const scheme of ["light", "dark"]) {
     await page.click("#gdDone"); await page.locator("#gdEnd").waitFor(); await check("séance : fin");
   });
 }
+
+/* ===================== v7 ===================== */
+
+test("flammes : verrouillées sous 7 jours, débloquées par le record, appliquées à l'écran", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click("#openSettings");
+  let opts = await page.locator("#flameSel option").evaluateAll((o) => o.map((x) => ({ v: x.value, d: x.disabled })));
+  assert.deepStrictEqual(opts.map((o) => o.d), [false, true, true, true]);
+  await page.click("#settings .dlg-head button");
+  // 7 jours de record : la bleue se débloque (les autres restent verrouillées)
+  await seedOne(page, ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+  await page.reload();
+  await page.click("#openSettings");
+  opts = await page.locator("#flameSel option").evaluateAll((o) => o.map((x) => x.disabled));
+  assert.deepStrictEqual(opts, [false, false, true, true]);
+  await page.selectOption("#flameSel", "blue");
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.flame), "blue");
+  await page.reload();
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.flame), "blue");
+  assert.deepStrictEqual(errors, []);
+});
+
+test("flammes : l'écran de palier annonce la flamme débloquée au 7ᵉ jour", async (t) => {
+  const { page, errors } = await open(t);
+  await seedOne(page, ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+  await page.reload();
+  await page.click('[data-id="pompes"] [data-act="finish"]');
+  await page.locator("#milestone[open]").waitFor();
+  assert.strictEqual(await page.locator("#msNum").innerText(), "7");
+  assert.match(await page.locator("#msSub").innerText(), /Flamme bleue/);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("repos : notification locale prévue sans erreur quand la permission est accordée", async (t) => {
+  const { page, context, errors } = await open(t);
+  await context.grantPermissions(["notifications"]);
+  await page.evaluate(() => { const s = window.Logic.freshState(); s.goals = [window.Logic.makeGoal({ id: "pompes", name: "Pompes", emoji: "💪", unit: "rép.", target: 10, step: 5 }, "2026-01-01")]; localStorage.setItem("flammesport:v1", JSON.stringify(s)); });
+  await page.reload();
+  await page.click('[data-id="pompes"] [data-act="counter"], [data-id="pompes"] [data-act="timer"]').catch(() => {});
+  await page.clock.fastForward(5 * 60 * 1000);
+  assert.deepStrictEqual(errors, []);
+});
+
+for (const [loc, lang, today, tab] of [["es-ES", "es", /Hoy · lunes,? 14 de diciembre/, /Hoy/], ["de-DE", "de", /Heute · Montag, 14\. Dezember/, /Heute/]]) {
+  test(`${lang} : interface traduite et changement de langue`, async (t) => {
+    const { page, errors } = await open(t, { locale: loc });
+    assert.strictEqual(await page.evaluate(() => document.documentElement.lang), lang);
+    assert.match(await page.locator('.nav [data-tab="today"]').innerText(), tab);
+    assert.match(await page.locator("#dayTitle").innerText(), today);
+    await page.click("#openSettings");
+    assert.strictEqual(await page.locator("#langSel").inputValue(), "auto");
+    await page.selectOption("#langSel", "fr");
+    await page.waitForFunction(() => document.documentElement.lang === "fr");
+    assert.match(await page.locator("#dayTitle").innerText(), /Aujourd'hui · lundi 14 décembre/);
+    assert.deepStrictEqual(errors, []);
+  });
+}

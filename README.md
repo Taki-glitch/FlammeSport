@@ -13,6 +13,11 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v7**
+- **Flammes à débloquer** : bleue à 7 jours de record, violette à 30, verte à 100 (réglages → Apparence). Le palier de série annonce la nouvelle flamme ; les flammes verrouillées restent visibles.
+- **Notification de fin de repos / de chrono** : si tu as accepté les notifications et que tu quittes l'appli pendant un repos ou un temps chronométré, une notification locale te prévient. C'est du « meilleur effort » : téléphone verrouillé, surtout sur iPhone, le système peut suspendre la page et la notification peut arriver en retard ou pas du tout (une vraie alerte appli fermée demanderait un petit serveur).
+- **Español et Deutsch** en plus du français et de l'anglais (langue de l'appareil, modifiable dans les réglages)
+
 **Nouveautés v6**
 - **« ↺ Comme hier »** : recopie en un clic les valeurs de la veille quand la journée est encore vide (annulable)
 - **Raccourcis sur l'icône** (appui long sur l'appli installée) : Séance guidée, Tout valider, Statistiques
@@ -36,7 +41,7 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Pause** (vacances, blessure) : la série est protégée, aucun objectif n'est attendu ; reprise à tout moment
 - **Paliers de série animés** (3, 7, 14, 30, 100 jours) avec écran de célébration
 - **Sélecteur d'icônes** (grille + émoji libre)
-- **Français / English** : suit la langue de l'appareil, modifiable dans les réglages
+- **Français / English / Español / Deutsch** : suit la langue de l'appareil, modifiable dans les réglages
 - **Mise à jour de l'appli** : un bandeau « Nouvelle version disponible » apparaît ; la page ne se recharge jamais sans ton accord
 
 **Motivation**
@@ -74,13 +79,13 @@ npm install && npx playwright install chromium && npm run test:e2e   # tests dan
 ```
 index.html · manifest.webmanifest · sw.js · icons/
 src/logic.js   # logique pure (séries, boucliers, pauses, programmes, succès, stats) – testée
-src/i18n.js    # traduction FR / EN (la clé est le texte français)
+src/i18n.js    # traduction (la clé est le texte français) + anglais ; src/i18n-es.js et src/i18n-de.js : espagnol, allemand
 src/app.js     # interface
 src/style.css
 scripts/i18n-keys.js # liste les textes à traduire (utilisé par le test de traduction)
 test/logic.test.js   # tests unitaires
 test/dates.test.js   # dates : changement d'heure, fin d'année (fuseau Europe/Paris forcé)
-test/i18n.test.js    # chaque texte a sa traduction anglaise
+test/i18n.test.js    # chaque texte a sa traduction (EN, ES, DE)
 test/e2e.test.js     # parcours complets, minuit, fuseaux, mise à jour, accessibilité (axe) avec Playwright
 .github/workflows/   # CI (tests) + déploiement GitHub Pages
 ```
@@ -94,7 +99,7 @@ Tout ce qui est dérivé (série, record, boucliers) est **recalculé à partir 
 Settings → Pages → Source : **GitHub Actions**. Chaque fusion sur `main` met le site en ligne (workflow `pages.yml`).
 Incrémente `CACHE` dans `sw.js` à chaque version : c'est ce changement qui déclenche le bandeau « Nouvelle version disponible » chez les utilisateurs. Ajoute aussi tout nouveau fichier à `FILES`.
 
-**Ajouter un texte** : écris-le en français dans le code avec `t("…")`, puis ajoute sa version anglaise dans `src/i18n.js` ; `npm test` signale ce qui manque.
+**Ajouter un texte** : écris-le en français dans le code avec `t("…")`, puis ajoute sa version dans `src/i18n.js` (anglais), `src/i18n-es.js` et `src/i18n-de.js` ; `npm test` signale ce qui manque.
 
 ## Limites actuelles et idées
 
