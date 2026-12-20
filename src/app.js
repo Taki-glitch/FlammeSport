@@ -623,6 +623,7 @@
   const chronoMs = () => sess.chrono.acc + (sess.chrono.running ? Date.now() - sess.chrono.startedAt : 0);
   const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
 
+  const buzz = (p) => { if (state.settings.vibration !== false && navigator.vibrate) navigator.vibrate(p); };
   function beep() {
     try {
       const ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -631,7 +632,7 @@
       o.frequency.value = 880; g.gain.value = 0.2;
       o.start(); o.stop(ac.currentTime + 0.4);
     } catch (e) { /* pas de son */ }
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    buzz([200, 100, 200]);
   }
 
   function openSession(g) {
@@ -674,7 +675,7 @@
     updateSession();
   });
   $("chronoReset").addEventListener("click", () => { sess.chrono = { running: false, startedAt: 0, acc: 0 }; updateSession(); });
-  $("countPlus").addEventListener("click", () => { sess.count++; if (navigator.vibrate) navigator.vibrate(15); updateSession(); });
+  $("countPlus").addEventListener("click", () => { sess.count++; buzz(15); updateSession(); });
   $("countMinus").addEventListener("click", () => { sess.count = Math.max(0, sess.count - 1); updateSession(); });
   $("countReset").addEventListener("click", () => { sess.count = 0; updateSession(); });
   $("restBtns").addEventListener("click", (e) => {
@@ -881,6 +882,7 @@
     }).join("");
     $("flameSel").value = L.activeFlame(state, sim.best);
     $("soundsOn").checked = state.settings.sounds;
+    $("vibrationOn").checked = state.settings.vibration !== false;
     $("langSel").value = I.pref;
     $("templateSel").innerHTML = L.TEMPLATES.map((tp, i) => `<option value="${i}">${esc(tp.emoji)} ${esc(t(tp.name))} (${fmt(tp.target)} ${esc(t(tp.unit))})</option>`).join("");
     $("programSel").innerHTML = L.PROGRAMS.map((p, i) => `<option value="${i}">${esc(p.goal.emoji)} ${esc(t(p.name))}</option>`).join("");
@@ -897,6 +899,7 @@
   $("themeSel").addEventListener("change", (e) => { state.settings.theme = e.target.value; save(); applyTheme(); });
   $("flameSel").addEventListener("change", (e) => { state.settings.flame = e.target.value; save(); applyTheme(); });
   $("accentSel").addEventListener("change", (e) => { state.settings.accent = e.target.value; save(); applyTheme(); });
+  $("vibrationOn").addEventListener("change", (e) => { state.settings.vibration = e.target.checked; save(); if (e.target.checked && navigator.vibrate) navigator.vibrate(40); });
   $("soundsOn").addEventListener("change", (e) => { state.settings.sounds = e.target.checked; save(); if (e.target.checked) chime("goal"); });
   $("langSel").addEventListener("change", (e) => { I.setPref(e.target.value); location.reload(); });
 
@@ -1063,6 +1066,14 @@
     L.markExported(state, today); save(); renderSettings(); render();
   }
   $("exportBtn").addEventListener("click", doExport);
+  $("exportCsv").addEventListener("click", () => {
+    const blob = new Blob(["\ufeff" + L.toCSV(state)], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `flammesport-${today}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   $("backupNudge").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-bk]");
     if (!b) return;

@@ -151,6 +151,7 @@
     </label>
     <label class="field-inline" for="flameSel"><span data-t>Flamme</span><select id="flameSel"></select></label>
     <p class="hint" data-t>De nouvelles flammes se débloquent avec ton record de série (7, 30 et 100 jours).</p>
+    <label class="check"><input type="checkbox" id="vibrationOn"><span data-t>Vibrations</span></label>
     <label class="check"><input type="checkbox" id="soundsOn"><span data-t>Sons de célébration</span></label>
     <label class="field-inline" for="langSel"><span data-t>Langue</span>
       <select id="langSel">
@@ -176,6 +177,7 @@
     <p class="hint" id="exportInfo"></p>
     <div class="row">
       <button class="btn btn-secondary" id="exportBtn" data-t>Exporter</button>
+      <button class="btn btn-secondary" id="exportCsv" data-t>Exporter en tableur (CSV)</button>
       <label class="btn btn-secondary" for="importFile" data-t>Importer</label>
       <input type="file" id="importFile" accept="application/json" hidden>
     </div>

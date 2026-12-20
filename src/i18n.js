@@ -21,6 +21,8 @@
   const DICTS = {};
 
   const EN = {
+    "Vibrations": "Vibration",
+    "Exporter en tableur (CSV)": "Export to spreadsheet (CSV)",
     "Moyenne par semaine": "Average per week",
     "Meilleure semaine": "Best week",
     "Jour le plus réussi": "Most successful weekday",

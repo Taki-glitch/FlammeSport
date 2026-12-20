@@ -13,6 +13,10 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v9**
+- **Export CSV** de tout l'historique (réglages → Mes données) : une ligne par exercice et par jour, avec ressenti et note, lisible dans Excel / Google Sheets
+- **Vibrations** réglables (réglages → Apparence) : désactive-les si elles te gênent
+
 **Nouveautés v8**
 - **Réordonner les exercices** : flèches ▲ ▼ dans les réglages, l'ordre s'applique à l'écran du jour
 - **Tes habitudes** (onglet Stats) : moyenne de jours validés par semaine, meilleure semaine et jour de la semaine le plus réussi sur 12 mois
