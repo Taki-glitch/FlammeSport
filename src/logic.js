@@ -580,7 +580,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, reminder: { enabled: false, time: "19:00" } } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 } };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -677,7 +677,7 @@
     if (lastExport) settings.lastExport = lastExport;
     const snooze = cleanKey(rs.exportSnoozedUntil, null);
     if (snooze) settings.exportSnoozedUntil = snooze;
-    return { version: STATE_VERSION, goals, logs, notes, pauses, settings };
+    return { version: STATE_VERSION, goals, logs, notes, pauses, settings, fasting: cleanFasting(raw.fasting) };
   }
 
   /* ---------- v6 : « comme hier », couleurs ---------- */
@@ -801,6 +801,72 @@
     return rows.map((r) => r.map(csvCell).join(";")).join("\n") + "\n";
   }
 
+  /* ---------- v10 : jeûne ---------- */
+  const FAST_PRESETS = [12, 14, 16, 18, 20, 24, 36];
+  const FAST_MIN_H = 1, FAST_MAX_H = 72, FAST_HISTORY_MAX = 200;
+  const cleanHours = (h, dflt) => {
+    const n = Number(h);
+    if (!Number.isFinite(n)) return dflt;
+    return Math.min(FAST_MAX_H, Math.max(FAST_MIN_H, Math.round(n * 2) / 2));
+  };
+  const cleanMs = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
+  function cleanFasting(raw) {
+    const f = raw && typeof raw === "object" ? raw : {};
+    const cur = f.current && cleanMs(f.current.start) ? { start: cleanMs(f.current.start), hours: cleanHours(f.current.hours, 16) } : null;
+    const history = (Array.isArray(f.history) ? f.history : [])
+      .map((e) => (e && cleanMs(e.start) && cleanMs(e.end) && e.end > e.start ? { start: cleanMs(e.start), end: cleanMs(e.end), hours: cleanHours(e.hours, 16) } : null))
+      .filter(Boolean)
+      .slice(-FAST_HISTORY_MAX);
+    return { current: cur, history, lastHours: cleanHours(f.lastHours, 16) };
+  }
+  function fasting(state) { if (!state.fasting) state.fasting = cleanFasting(null); return state.fasting; }
+
+  /** Démarre un jeûne de `hours` heures (par pas de 0,5 h, entre 1 h et 72 h). Sans effet si un jeûne est déjà en cours. */
+  function startFast(state, nowMs, hours) {
+    const f = fasting(state);
+    if (f.current) return false;
+    f.lastHours = cleanHours(hours, f.lastHours || 16);
+    f.current = { start: Math.round(nowMs), hours: f.lastHours };
+    return true;
+  }
+  /** Change la durée visée du jeûne en cours. */
+  function setFastHours(state, hours) {
+    const f = fasting(state);
+    f.lastHours = cleanHours(hours, f.lastHours || 16);
+    if (f.current) f.current.hours = f.lastHours;
+  }
+  /** Corrige l'heure de début (jamais dans le futur). */
+  function setFastStart(state, startMs, nowMs) {
+    const f = fasting(state);
+    if (!f.current || !cleanMs(startMs)) return false;
+    f.current.start = Math.min(Math.round(startMs), Math.round(nowMs));
+    return true;
+  }
+  /** Termine le jeûne en cours et l'ajoute à l'historique. Renvoie l'entrée, ou null. */
+  function stopFast(state, nowMs) {
+    const f = fasting(state);
+    if (!f.current) return null;
+    const entry = { start: f.current.start, end: Math.max(Math.round(nowMs), f.current.start + 1), hours: f.current.hours };
+    f.history.push(entry);
+    if (f.history.length > FAST_HISTORY_MAX) f.history.splice(0, f.history.length - FAST_HISTORY_MAX);
+    f.current = null;
+    return entry;
+  }
+  function cancelFast(state) { fasting(state).current = null; }
+  /** État du jeûne en cours (null si aucun). */
+  function fastInfo(state, nowMs) {
+    const c = fasting(state).current;
+    if (!c) return null;
+    const elapsed = Math.max(0, nowMs - c.start), target = c.hours * 3600000;
+    return { start: c.start, hours: c.hours, elapsed, target, remaining: Math.max(0, target - elapsed), over: Math.max(0, elapsed - target), pct: Math.min(1, elapsed / target), reached: elapsed >= target };
+  }
+  function fastStats(state) {
+    const h = fasting(state).history;
+    const reached = h.filter((e) => e.end - e.start >= e.hours * 3600000).length;
+    const total = h.reduce((a, e) => a + (e.end - e.start), 0);
+    return { count: h.length, reached, longest: h.reduce((m, e) => Math.max(m, e.end - e.start), 0), average: h.length ? total / h.length : 0 };
+  }
+
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
   function yearGrid(state, todayKey, weeks) {
     const n = weeks || 53;
@@ -888,7 +954,8 @@
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
-    bestDay, isRecord, records, moveGoal, habits, toCSV, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
+    bestDay, isRecord, records, moveGoal, habits, toCSV,
+    FAST_PRESETS, FAST_MIN_H, FAST_MAX_H, startFast, setFastHours, setFastStart, stopFast, cancelFast, fastInfo, fastStats, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,
   };

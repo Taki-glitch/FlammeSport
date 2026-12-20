@@ -13,6 +13,11 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v10**
+- **Nouvel onglet « Jeûne »** : chronomètre en anneau, durée au choix (12, 14, 16, 18, 20, 24, 36 h ou durée libre de 1 à 72 h par demi-heure), heure de début modifiable, fin du jeûne ou annulation, historique des jeûnes et petites stats. Les jeûnes sont sauvegardés avec le reste (export / import) mais n'influencent pas la série d'exercices.
+- Notification locale à l'objectif atteint, en meilleur effort comme celle des repos (voir plus bas : limites sur téléphone verrouillé)
+- Ce n'est pas un outil médical : un rappel de prudence figure sur la page
+
 **Nouveautés v9**
 - **Export CSV** de tout l'historique (réglages → Mes données) : une ligne par exercice et par jour, avec ressenti et note, lisible dans Excel / Google Sheets
 - **Vibrations** réglables (réglages → Apparence) : désactive-les si elles te gênent

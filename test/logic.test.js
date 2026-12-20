@@ -784,3 +784,63 @@ test("vibration : activée par défaut, désactivable", () => {
   assert.strictEqual(s.settings.vibration, false);
   assert.strictEqual(L.sanitizeState({ goals: [], logs: {} }).settings.vibration, true);
 });
+
+/* ---------- v10 : jeûne ---------- */
+const H = 3600000;
+test("jeûne : démarrer, suivre, terminer, historique", () => {
+  const s = L.freshState();
+  assert.strictEqual(L.fastInfo(s, 0), null);
+  assert.strictEqual(L.startFast(s, 1000, 16), true);
+  assert.strictEqual(L.startFast(s, 2000, 20), false); // déjà en cours
+  let i = L.fastInfo(s, 1000 + 4 * H);
+  assert.strictEqual(i.pct, 0.25);
+  assert.strictEqual(i.remaining, 12 * H);
+  assert.strictEqual(i.reached, false);
+  i = L.fastInfo(s, 1000 + 17 * H);
+  assert.strictEqual(i.reached, true);
+  assert.strictEqual(i.over, H);
+  assert.strictEqual(i.pct, 1);
+  const e = L.stopFast(s, 1000 + 17 * H);
+  assert.deepStrictEqual(e, { start: 1000, end: 1000 + 17 * H, hours: 16 });
+  assert.strictEqual(L.fastInfo(s, 5), null);
+  assert.strictEqual(L.stopFast(s, 5), null);
+  assert.strictEqual(s.fasting.history.length, 1);
+});
+test("jeûne : durée bornée (1 h à 72 h, par demi-heure) et mémorisée", () => {
+  const s = L.freshState();
+  L.startFast(s, 1000, 500);
+  assert.strictEqual(s.fasting.current.hours, 72);
+  L.setFastHours(s, 0);
+  assert.strictEqual(s.fasting.current.hours, 1);
+  L.setFastHours(s, 14.3);
+  assert.strictEqual(s.fasting.current.hours, 14.5);
+  L.stopFast(s, 5000);
+  assert.strictEqual(s.fasting.lastHours, 14.5);
+  L.setFastHours(s, 18);
+  assert.strictEqual(s.fasting.current, null); // sans jeûne en cours, seule la valeur mémorisée change
+  assert.strictEqual(s.fasting.lastHours, 18);
+});
+test("jeûne : l'heure de début se corrige mais jamais dans le futur", () => {
+  const s = L.freshState();
+  L.startFast(s, 10 * H, 16);
+  assert.strictEqual(L.setFastStart(s, 8 * H, 10 * H), true);
+  assert.strictEqual(s.fasting.current.start, 8 * H);
+  L.setFastStart(s, 99 * H, 10 * H);
+  assert.strictEqual(s.fasting.current.start, 10 * H);
+  assert.strictEqual(L.setFastStart(s, NaN, 10 * H), false);
+  L.cancelFast(s);
+  assert.strictEqual(s.fasting.current, null);
+  assert.strictEqual(s.fasting.history.length, 0);
+});
+test("jeûne : statistiques et nettoyage à l'import", () => {
+  const s = L.freshState();
+  s.fasting.history = [{ start: 0 + 1, end: 16 * H + 1, hours: 16 }, { start: 100, end: 100 + 10 * H, hours: 16 }];
+  const st = L.fastStats(s);
+  assert.deepStrictEqual([st.count, st.reached, st.longest], [2, 1, 16 * H]);
+  assert.strictEqual(st.average, 13 * H);
+  const clean = L.sanitizeState({ goals: [], logs: {}, fasting: { current: { start: "x" }, history: [null, { start: 5, end: 2 }, { start: 1, end: 9, hours: 99 }], lastHours: "abc" } });
+  assert.strictEqual(clean.fasting.current, null);
+  assert.deepStrictEqual(clean.fasting.history, [{ start: 1, end: 9, hours: 72 }]);
+  assert.strictEqual(clean.fasting.lastHours, 16);
+  assert.strictEqual(L.sanitizeState({ goals: [], logs: {} }).fasting.history.length, 0); // anciennes sauvegardes
+});
