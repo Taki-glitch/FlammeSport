@@ -580,7 +580,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 } };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null) };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -666,6 +666,7 @@
       flame: FLAMES.some((f) => f.id === rs.flame) ? rs.flame : "classic",
       sounds: !!rs.sounds,
       vibration: rs.vibration !== false,
+      bodyTab: !!rs.bodyTab,
       reminder: {
         enabled: !!r.enabled,
         time: /^\d{2}:\d{2}$/.test(r.time) ? r.time : "19:00",
@@ -677,7 +678,7 @@
     if (lastExport) settings.lastExport = lastExport;
     const snooze = cleanKey(rs.exportSnoozedUntil, null);
     if (snooze) settings.exportSnoozedUntil = snooze;
-    return { version: STATE_VERSION, goals, logs, notes, pauses, settings, fasting: cleanFasting(raw.fasting) };
+    return { version: STATE_VERSION, goals, logs, notes, pauses, settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body) };
   }
 
   /* ---------- v6 : « comme hier », couleurs ---------- */
@@ -867,6 +868,128 @@
     return { count: h.length, reached, longest: h.reduce((m, e) => Math.max(m, e.end - e.start), 0), average: h.length ? total / h.length : 0 };
   }
 
+  /* ---------- v11 : corps (poids, eau, sommeil) ---------- */
+  const KG_MIN = 20, KG_MAX = 400, LB_PER_KG = 2.2046226218;
+  const kgToUnit = (kg, unit) => (unit === "lb" ? kg * LB_PER_KG : kg);
+  const unitToKg = (v, unit) => (unit === "lb" ? Number(v) / LB_PER_KG : Number(v));
+  const round1 = (x) => Math.round(x * 10) / 10;
+  const cleanKg = (v) => { const n = Number(v); return Number.isFinite(n) && n >= KG_MIN && n <= KG_MAX ? round1(n) : null; };
+  function cleanSeries(raw, max, step) {
+    const out = {};
+    if (raw && typeof raw === "object") {
+      for (const [k, v] of Object.entries(raw)) {
+        const n = Number(v);
+        if (cleanKey(k, null) && Number.isFinite(n) && n > 0) out[k] = Math.min(max, Math.round(n / step) * step);
+      }
+    }
+    return out;
+  }
+  function cleanBody(raw) {
+    const b = raw && typeof raw === "object" ? raw : {};
+    const weights = {};
+    if (b.weights && typeof b.weights === "object") {
+      for (const [k, v] of Object.entries(b.weights)) { const kg = cleanKg(v); if (cleanKey(k, null) && kg) weights[k] = kg; }
+    }
+    const g = b.goal && typeof b.goal === "object" ? b.goal : {};
+    const waterMl = Math.min(8000, Math.max(250, Math.round(Number(g.waterMl) / 50) * 50 || 2000));
+    const sleepMin = Math.min(960, Math.max(180, Math.round(Number(g.sleepMin) / 15) * 15 || 480));
+    return {
+      unit: b.unit === "lb" ? "lb" : "kg",
+      weights,
+      water: cleanSeries(b.water, 20000, 50),
+      sleep: cleanSeries(b.sleep, 1440, 5),
+      goal: { weight: cleanKg(g.weight), startKg: cleanKg(g.startKg), waterMl, sleepMin },
+    };
+  }
+  function body(state) { if (!state.body) state.body = cleanBody(null); return state.body; }
+
+  /** Enregistre (ou efface si kg est vide) le poids d'un jour. Renvoie false si la valeur est refusée. */
+  function setWeight(state, key, kg) {
+    const b = body(state);
+    if (kg === null || kg === "" || kg === undefined) { delete b.weights[key]; return true; }
+    const v = cleanKg(kg);
+    if (!v || !cleanKey(key, null)) return false;
+    b.weights[key] = v;
+    return true;
+  }
+  /** Fixe le poids cible (null pour le retirer). Le poids de départ est celui du dernier relevé à ce moment-là. */
+  function setWeightGoal(state, kg, todayKey) {
+    const b = body(state);
+    if (kg === null || kg === "" || kg === undefined) { b.goal.weight = null; b.goal.startKg = null; return true; }
+    const v = cleanKg(kg);
+    if (!v) return false;
+    b.goal.weight = v;
+    const last = latestWeight(state, todayKey);
+    b.goal.startKg = last ? last.kg : null;
+    return true;
+  }
+  function latestWeight(state, todayKey) {
+    const w = body(state).weights;
+    const k = Object.keys(w).filter((d) => !todayKey || d <= todayKey).sort().pop();
+    return k ? { key: k, kg: w[k] } : null;
+  }
+  /** Résumé du suivi du poids : dernier relevé, départ, écart, progression vers la cible, tendance sur 7 jours. */
+  function weightInfo(state, todayKey) {
+    const b = body(state);
+    const keys = Object.keys(b.weights).sort();
+    const last = latestWeight(state, todayKey);
+    if (!last) return { last: null, count: keys.length, goal: b.goal.weight };
+    const first = { key: keys[0], kg: b.weights[keys[0]] };
+    const start = b.goal.startKg || first.kg;
+    const goal = b.goal.weight;
+    let pct = null, reached = false, remaining = null, direction = null;
+    if (goal) {
+      remaining = round1(last.kg - goal);
+      if (Math.abs(start - goal) < 0.05) { direction = "keep"; pct = 1; reached = Math.abs(remaining) <= 0.5; }
+      else {
+        direction = goal < start ? "lose" : "gain";
+        pct = Math.max(0, Math.min(1, (start - last.kg) / (start - goal)));
+        reached = direction === "lose" ? last.kg <= goal : last.kg >= goal;
+      }
+    }
+    const avg = (from, to) => {
+      const v = keys.filter((k) => k > addDays(todayKey, -to) && k <= addDays(todayKey, -from)).map((k) => b.weights[k]);
+      return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null;
+    };
+    const cur7 = avg(0, 7), prev7 = avg(7, 14);
+    return { last, first, start, goal, remaining, pct, reached, direction, count: keys.length, change: round1(last.kg - start), trend: cur7 !== null && prev7 !== null ? round1(cur7 - prev7) : null };
+  }
+  /** Relevés de poids triés (pour la courbe), limités aux `days` derniers jours. */
+  function weightSeries(state, todayKey, days) {
+    const w = body(state).weights, from = addDays(todayKey, -(days - 1));
+    return Object.keys(w).filter((k) => k >= from && k <= todayKey).sort().map((k) => ({ key: k, kg: w[k] }));
+  }
+
+  /** Ajoute (ou retire si négatif) de l'eau pour un jour, en ml. */
+  function addWater(state, key, ml) {
+    const b = body(state);
+    const v = Math.max(0, Math.min(20000, Math.round(((b.water[key] || 0) + Number(ml)) / 50) * 50));
+    if (v > 0) b.water[key] = v; else delete b.water[key];
+    return v;
+  }
+  /** Durée de sommeil (en minutes) de la nuit qui précède le jour `key`. 0 ou vide : efface. */
+  function setSleep(state, key, minutes) {
+    const b = body(state);
+    const n = Math.round(Number(minutes) / 5) * 5;
+    if (!Number.isFinite(n) || n <= 0) { delete b.sleep[key]; return true; }
+    if (n > 1440) return false;
+    b.sleep[key] = n;
+    return true;
+  }
+  function setBodyGoals(state, patch) {
+    const g = body(state).goal;
+    if (patch.waterMl !== undefined) g.waterMl = cleanBody({ goal: { waterMl: patch.waterMl } }).goal.waterMl;
+    if (patch.sleepMin !== undefined) g.sleepMin = cleanBody({ goal: { sleepMin: patch.sleepMin } }).goal.sleepMin;
+  }
+  /** Eau et sommeil sur les 7 derniers jours (aujourd'hui en dernier) avec les moyennes. */
+  function bodyWeek(state, todayKey) {
+    const b = body(state);
+    const days = [];
+    for (let i = 6; i >= 0; i--) { const key = addDays(todayKey, -i); days.push({ key, water: b.water[key] || 0, sleep: b.sleep[key] || 0 }); }
+    const avg = (f) => { const v = days.map(f).filter((x) => x > 0); return v.length ? Math.round(v.reduce((a, c) => a + c, 0) / v.length) : 0; };
+    return { days, waterAvg: avg((d) => d.water), sleepAvg: avg((d) => d.sleep), waterGoal: b.goal.waterMl, sleepGoal: b.goal.sleepMin };
+  }
+
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
   function yearGrid(state, todayKey, weeks) {
     const n = weeks || 53;
@@ -955,6 +1078,7 @@
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
     bestDay, isRecord, records, moveGoal, habits, toCSV,
+    kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setBodyGoals, bodyWeek,
     FAST_PRESETS, FAST_MIN_H, FAST_MAX_H, startFast, setFastHours, setFastStart, stopFast, cancelFast, fastInfo, fastStats, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,

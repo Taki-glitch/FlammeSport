@@ -537,7 +537,9 @@ for (const scheme of ["light", "dark"]) {
     };
 
     await check("aujourd'hui");
-    for (const tab of ["calendar", "stats", "fasting", "badges"]) {
+    await page.evaluate(() => { const st = JSON.parse(localStorage.getItem("flammesport:v1")); st.settings.bodyTab = true; st.body = { weights: { "2026-12-01": 82, "2026-12-08": 81, "2026-12-13": 80.4 }, goal: { weight: 78, startKg: 82 }, water: { "2026-12-14": 1250 }, sleep: { "2026-12-14": 450 } }; localStorage.setItem("flammesport:v1", JSON.stringify(st)); });
+    await page.reload();
+    for (const tab of ["calendar", "stats", "fasting", "body", "badges"]) {
       await page.click(`[data-tab="${tab}"]`);
       await check(tab);
     }
@@ -888,5 +890,74 @@ test("jeûne : corriger l'heure de début et l'inclure dans l'export JSON", asyn
   await page.waitForFunction(() => /^04:00:/.test(document.getElementById("fastTime").textContent));
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("flammesport:v1")).fasting.current.hours);
   assert.strictEqual(saved, 16);
+  assert.deepStrictEqual(errors, []);
+});
+
+/* ===================== v11 : corps ===================== */
+
+test("corps : onglet masqué par défaut, activable dans les réglages", async (t) => {
+  const { page, errors } = await open(t);
+  assert.strictEqual(await page.locator("#navBody").isHidden(), true);
+  await page.click("#openSettings");
+  await page.check("#bodyOn");
+  await page.click("#settings .dlg-head button");
+  assert.strictEqual(await page.locator("#navBody").isVisible(), true);
+  await page.reload();
+  assert.strictEqual(await page.locator("#navBody").isVisible(), true);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("corps : poids, cible, progression, suppression, unité lb", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => { const L = window.Logic, s = L.freshState(); s.settings.bodyTab = true; localStorage.setItem("flammesport:v1", JSON.stringify(s)); });
+  await page.reload();
+  await page.click('.nav [data-tab="body"]');
+  assert.match(await page.locator("#weightSummary").innerText(), /Aucun relevé/);
+  await page.fill("#wDate", "2026-12-07");
+  await page.fill("#wValue", "90");
+  await page.click("#wSave");
+  await page.fill("#wGoal", "80");
+  await page.click("#wGoalSave");
+  await page.fill("#wDate", "2026-12-14");
+  await page.fill("#wValue", "85");
+  await page.click("#wSave");
+  const txt = await page.locator("#weightSummary").innerText();
+  assert.match(txt, /85 kg/);
+  assert.match(txt, /−5 kg/);
+  assert.match(txt, /Encore 5 kg/);
+  assert.strictEqual(await page.locator("#weightSummary [role=progressbar]").getAttribute("aria-valuenow"), "50");
+  assert.strictEqual(await page.locator("#weightChart svg").count(), 1);
+  // valeur refusée
+  await page.fill("#wValue", "5");
+  await page.click("#wSave");
+  assert.match(await page.locator("#toastMsg").innerText(), /Valeur non valide/);
+  // unité lb
+  await page.click("#openSettings");
+  await page.selectOption("#weightUnit", "lb");
+  await page.click("#settings .dlg-head button");
+  assert.match(await page.locator("#weightSummary").innerText(), /187,4 lb/);
+  // suppression d'un relevé
+  await page.locator('#weightList [data-wdel="2026-12-14"]').click();
+  assert.match(await page.locator("#weightSummary").innerText(), /198,4 lb/);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("corps : eau et sommeil du jour, mémorisés", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => { const s = window.Logic.freshState(); s.settings.bodyTab = true; localStorage.setItem("flammesport:v1", JSON.stringify(s)); });
+  await page.reload();
+  await page.click('.nav [data-tab="body"]');
+  await page.click('#waterBtns [data-w="500"]');
+  await page.click('#waterBtns [data-w="250"]');
+  assert.match(await page.locator("#waterSummary").innerText(), /0,75 L/);
+  await page.click('#waterBtns [data-w="-250"]');
+  assert.match(await page.locator("#waterSummary").innerText(), /0,5 L/);
+  await page.fill("#sleepH", "7.5");
+  await page.locator("#sleepH").dispatchEvent("change");
+  await page.waitForFunction(() => /7 h 30/.test(document.getElementById("sleepSummary").textContent));
+  await page.reload();
+  await page.click('.nav [data-tab="body"]');
+  assert.strictEqual(await page.locator("#sleepH").inputValue(), "7.5");
+  assert.match(await page.locator("#waterSummary").innerText(), /0,5 L/);
   assert.deepStrictEqual(errors, []);
 });

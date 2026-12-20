@@ -13,6 +13,13 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v11**
+- **Onglet « Corps »** (facultatif, à activer dans Réglages → Suivi du corps ; il ne change pas ta série) :
+  - **Poids** : relevés datés, courbe, évolution depuis le départ, tendance sur 7 jours, **poids cible** (perte, prise ou maintien) avec barre de progression, unité kg ou lb
+  - **Eau** : compteur du jour (+250 / +500 ml), objectif réglable, 7 derniers jours
+  - **Sommeil** : durée de la nuit, objectif réglable, moyenne sur 7 jours
+- Ces données sont sauvegardées et exportées avec le reste (JSON). L'appli reste un outil de suivi, pas un avis médical.
+
 **Nouveautés v10**
 - **Nouvel onglet « Jeûne »** : chronomètre en anneau, durée au choix (12, 14, 16, 18, 20, 24, 36 h ou durée libre de 1 à 72 h par demi-heure), heure de début modifiable, fin du jeûne ou annulation, historique des jeûnes et petites stats. Les jeûnes sont sauvegardés avec le reste (export / import) mais n'influencent pas la série d'exercices.
 - Notification locale à l'objectif atteint, en meilleur effort comme celle des repos (voir plus bas : limites sur téléphone verrouillé)
