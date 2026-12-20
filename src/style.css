@@ -487,3 +487,27 @@ details.byday > summary { cursor: pointer; font-weight: 800; font-size: 14px; co
 /* v8 : ordre des exercices */
 .reorder { display: flex; justify-content: flex-end; gap: 4px; margin: -4px 0 4px; }
 .reorder .btn { min-width: 44px; min-height: 44px; }
+
+/* v10 : jeûne */
+.fast-card { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.fast-card > * { width: 100%; box-sizing: border-box; min-width: 0; }
+.fast-custom input[type="datetime-local"] { min-width: 0; flex: 1; max-width: 250px; font-size: 14px; padding: 6px; }
+.fast-ring { position: relative; width: 220px; height: 220px; margin: 0 auto; }
+.fast-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.fast-ring circle { fill: none; stroke-width: 10; }
+.fr-bg { stroke: var(--bar-bg); }
+.fr-bar { stroke: var(--orange); stroke-linecap: round; transition: stroke-dashoffset .4s linear; }
+.fr-bar.done { stroke: var(--green); }
+.fast-center { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; padding: 0 28px; }
+.fast-time { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.fast-sub { font-size: 13px; font-weight: 800; color: var(--muted); }
+.fast-card .sub-title { margin: 4px 0 0; }
+.fast-presets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fast-chip { min-height: 44px; min-width: 56px; border: 2px solid var(--line); background: var(--card); color: var(--text); border-radius: 99px; font: inherit; font-weight: 900; cursor: pointer; }
+.fast-chip[aria-pressed="true"] { background: var(--chip-bg); color: var(--chip-text); border-color: var(--link); }
+.fast-custom { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 800; }
+.fast-custom input { font: inherit; min-height: 44px; padding: 6px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); }
+.fast-custom input[type="number"] { width: 90px; text-align: center; }
+.fast-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.fast-row small { color: var(--muted); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .fr-bar { transition: none; } }

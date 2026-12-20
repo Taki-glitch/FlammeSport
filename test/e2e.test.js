@@ -537,7 +537,7 @@ for (const scheme of ["light", "dark"]) {
     };
 
     await check("aujourd'hui");
-    for (const tab of ["calendar", "stats", "badges"]) {
+    for (const tab of ["calendar", "stats", "fasting", "badges"]) {
       await page.click(`[data-tab="${tab}"]`);
       await check(tab);
     }
@@ -832,5 +832,61 @@ test("vibrations : réglage mémorisé et coupant navigator.vibrate", async (t) 
   await page.reload();
   await page.click("#openSettings");
   assert.strictEqual(await page.locator("#vibrationOn").isChecked(), false);
+  assert.deepStrictEqual(errors, []);
+});
+
+/* ===================== v10 : jeûne ===================== */
+
+test("jeûne : durée au choix, chrono, fin et historique, mémorisés", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="fasting"]');
+  assert.strictEqual(await page.locator("#fastTime").innerText(), "00:00:00");
+  await page.click('#fastPresets [data-h="18"]');
+  assert.strictEqual(await page.locator('#fastPresets [data-h="18"]').getAttribute("aria-pressed"), "true");
+  await page.fill("#fastCustom", "14.5");
+  await page.locator("#fastCustom").dispatchEvent("change");
+  await page.click("#fastStart");
+  assert.strictEqual(await page.locator("#fastStop").isVisible(), true);
+  assert.strictEqual(await page.locator("#fastStart").isVisible(), false);
+  await page.clock.fastForward(2 * 3600 * 1000 + 5 * 60 * 1000 + 7000);
+  await page.waitForFunction(() => /^02:05:/.test(document.getElementById("fastTime").textContent));
+  assert.match(await page.locator("#fastSub").innerText(), /12 h 25 sur 14,5 h/);
+  // le jeûne en cours survit à un rechargement
+  await page.reload();
+  await page.click('.nav [data-tab="fasting"]');
+  assert.strictEqual(await page.locator("#fastStop").isVisible(), true);
+  assert.match(await page.locator("#fastTime").innerText(), /^02:05:/);
+  await page.click("#fastStop");
+  await page.locator("#fastHistory .card").waitFor();
+  assert.match(await page.locator("#fastHistory").innerText(), /2 h 05/);
+  assert.match(await page.locator("#fastStats").innerText(), /1/);
+  assert.strictEqual(await page.locator("#fastStart").isVisible(), true);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("jeûne : objectif atteint, puis annulation sans enregistrement", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="fasting"]');
+  await page.fill("#fastCustom", "1");
+  await page.locator("#fastCustom").dispatchEvent("change");
+  await page.click("#fastStart");
+  await page.clock.fastForward(75 * 60 * 1000);
+  await page.waitForFunction(() => /Objectif atteint ! \+0 h 15/.test(document.getElementById("fastSub").textContent));
+  page.once("dialog", (d) => d.accept());
+  await page.click("#fastCancel");
+  await page.waitForFunction(() => !document.getElementById("fastStop").offsetParent);
+  assert.strictEqual(await page.locator("#fastHistory .card").count(), 0);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("jeûne : corriger l'heure de début et l'inclure dans l'export JSON", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="fasting"]');
+  await page.click("#fastStart");
+  await page.fill("#fastStartAt", "2026-12-14T08:00");
+  await page.locator("#fastStartAt").dispatchEvent("change");
+  await page.waitForFunction(() => /^04:00:/.test(document.getElementById("fastTime").textContent));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("flammesport:v1")).fasting.current.hours);
+  assert.strictEqual(saved, 16);
   assert.deepStrictEqual(errors, []);
 });

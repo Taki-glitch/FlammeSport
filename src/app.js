@@ -159,6 +159,113 @@
     }, Math.max(0, endAt - Date.now()));
   }
 
+
+  /* ---------- Jeûne ---------- */
+  const FAST_C = 2 * Math.PI * 52;
+  let fastAlert = null, fastReachedShown = false;
+  const pad2 = (n) => String(n).padStart(2, "0");
+  function fastClock(ms) {
+    const s = Math.floor(ms / 1000);
+    return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor(s / 60) % 60)}:${pad2(s % 60)}`;
+  }
+  function hm(ms) {
+    const m = Math.round(ms / 60000);
+    return `${Math.floor(m / 60)} h ${pad2(m % 60)}`;
+  }
+  function localInput(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function fastNotify() {
+    if (fastAlert) { clearTimeout(fastAlert); fastAlert = null; }
+    const info = L.fastInfo(state, Date.now());
+    if (!info || info.reached || !("Notification" in window) || Notification.permission !== "granted") return;
+    fastAlert = setTimeout(async () => {
+      fastAlert = null;
+      if (!document.hidden) return;
+      const opts = { body: t("Reviens sur FlammeSport pour continuer."), icon: "icons/icon-192.png", tag: "flammesport-fast", vibrate: [200, 100, 200] };
+      try {
+        const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+        const title = t("⏳ Objectif de jeûne atteint !");
+        if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+      } catch (e) { /* ignoré */ }
+    }, Math.max(0, info.remaining));
+  }
+  function updateFastClock() {
+    const info = L.fastInfo(state, Date.now());
+    $("fastBar").style.strokeDasharray = String(FAST_C);
+    $("fastBar").style.strokeDashoffset = String(FAST_C * (1 - (info ? info.pct : 0)));
+    $("fastBar").classList.toggle("done", !!(info && info.reached));
+    $("fastTime").textContent = fastClock(info ? info.elapsed : 0);
+    $("fastSub").textContent = !info ? t("Prêt à commencer")
+      : info.reached ? t("🎉 Objectif atteint ! +{t}", { t: hm(info.over) })
+      : t("Il reste {t} sur {h} h", { t: hm(info.remaining), h: fmt(info.hours) });
+    if (info && info.reached && !fastReachedShown) {
+      fastReachedShown = true;
+      if (tab === "fasting" && !document.hidden) { toast(t("🎉 Objectif de jeûne atteint !")); buzz([200, 100, 200]); }
+    }
+  }
+  function renderFasting() {
+    const f = state.fasting, info = L.fastInfo(state, Date.now());
+    const cur = info ? info.hours : f.lastHours;
+    $("fastPresets").innerHTML = L.FAST_PRESETS.map((h) =>
+      `<button type="button" class="fast-chip" data-h="${h}" aria-pressed="${h === cur}">${h} h</button>`).join("");
+    if (document.activeElement !== $("fastCustom")) $("fastCustom").value = cur;
+    $("fastStart").hidden = !!info;
+    $("fastStop").hidden = !info;
+    $("fastCancel").hidden = !info;
+    $("fastStartRow").hidden = !info;
+    if (info && document.activeElement !== $("fastStartAt")) $("fastStartAt").value = localInput(info.start);
+    if (!info) fastReachedShown = false; else if (info.reached) fastReachedShown = true;
+    updateFastClock();
+    const st = L.fastStats(state);
+    $("fastHistTitle").hidden = $("fastStats").hidden = !st.count;
+    $("fastStats").innerHTML = st.count ? `<div class="card">
+      <div class="recap-row"><span>${t("Jeûnes terminés")}</span><b>${st.count}</b></div>
+      <div class="recap-row"><span>${t("Objectif atteint")}</span><b>${st.reached}/${st.count}</b></div>
+      <div class="recap-row"><span>${t("Le plus long")}</span><b>${hm(st.longest)}</b></div>
+      <div class="recap-row"><span>${t("Durée moyenne")}</span><b>${hm(st.average)}</b></div></div>` : "";
+    $("fastHistory").innerHTML = f.history.slice(-10).reverse().map((e) => {
+      const d = new Date(e.start), ok = e.end - e.start >= e.hours * 3600000;
+      return `<div class="card fast-row"><span>${esc(d.toLocaleDateString(I.locale, { weekday: "short", day: "numeric", month: "short" }))} · ${esc(d.toLocaleTimeString(I.locale, { hour: "2-digit", minute: "2-digit" }))}</span>
+        <b>${hm(e.end - e.start)} <small>/ ${fmt(e.hours)} h</small> ${ok ? '<span aria-label="' + esc(t("Objectif atteint")) + '">✅</span>' : ""}</b></div>`;
+    }).join("");
+  }
+  $("fastPresets").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-h]");
+    if (!b) return;
+    L.setFastHours(state, Number(b.dataset.h)); save(); renderFasting(); fastNotify();
+  });
+  $("fastCustom").addEventListener("change", (e) => {
+    L.setFastHours(state, e.target.value); save(); e.target.value = state.fasting.lastHours; renderFasting(); fastNotify();
+  });
+  $("fastStartAt").addEventListener("change", (e) => {
+    const ms = new Date(e.target.value).getTime();
+    if (L.setFastStart(state, ms, Date.now())) { fastReachedShown = false; save(); renderFasting(); fastNotify(); }
+    else renderFasting();
+  });
+  $("fastStart").addEventListener("click", () => {
+    L.setFastHours(state, $("fastCustom").value || state.fasting.lastHours);
+    L.startFast(state, Date.now(), state.fasting.lastHours);
+    fastReachedShown = false;
+    save(); renderFasting();
+    if ("Notification" in window && Notification.permission === "default") {
+      try { Notification.requestPermission().then(fastNotify, () => {}); } catch (e) { /* ignoré */ }
+    } else fastNotify();
+    toast(t("⏳ Jeûne commencé : {h} h", { h: fmt(state.fasting.lastHours) }));
+  });
+  $("fastStop").addEventListener("click", () => {
+    const e = L.stopFast(state, Date.now());
+    if (!e) return;
+    save(); fastNotify(); renderFasting();
+    toast(t("Jeûne terminé : {t}", { t: hm(e.end - e.start) }));
+  });
+  $("fastCancel").addEventListener("click", () => {
+    if (!confirm(t("Annuler ce jeûne ? Il ne sera pas enregistré."))) return;
+    L.cancelFast(state); save(); fastNotify(); renderFasting();
+  });
+  setInterval(() => { if (tab === "fasting" && !document.hidden) updateFastClock(); }, 1000);
+
   /* ---------- Rendu ---------- */
   function render() {
     sim = L.simulate(state, today);
@@ -440,12 +547,13 @@
   /* ---------- Navigation ---------- */
   function showTab(name) {
     tab = name;
-    ["today", "calendar", "stats", "badges"].forEach((id) => { $("tab-" + id).hidden = id !== name; });
+    ["today", "calendar", "stats", "fasting", "badges"].forEach((id) => { $("tab-" + id).hidden = id !== name; });
     document.querySelectorAll(".nav button").forEach((b) => {
       const on = b.dataset.tab === name;
       b.classList.toggle("on", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    if (name === "fasting") renderFasting();
     scrollTo(0, 0);
   }
   document.querySelector(".nav").addEventListener("click", (e) => {
@@ -1278,6 +1386,7 @@
   setInterval(tick, 60 * 1000);
 
   render();
+  fastNotify();
   tick();
   maybeOnboard();
 
