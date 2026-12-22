@@ -2,6 +2,14 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "❄️ Boucliers de série": "❄️ Escudos de racha",
+    "Tu gagnes 1 bouclier tous les 7 jours validés de suite (2 au maximum).": "Ganas 1 escudo cada 7 días completados seguidos (2 como máximo).",
+    "Si tu manques un jour, un bouclier est utilisé automatiquement et ta série continue.": "Si fallas un día, se usa un escudo automáticamente y tu racha continúa.",
+    "Sans bouclier, la série retombe à 0. Les jours de repos et de pause ne comptent pas comme manqués.": "Sin escudo, la racha vuelve a 0. Los días de descanso y de pausa no cuentan como fallados.",
+    "Compris": "Entendido",
+    "Tu as le maximum de boucliers.": "Tienes el máximo de escudos.",
+    "Ta série est à 0 : valide tous tes objectifs 7 jours de suite pour gagner ton premier bouclier.": "Tu racha está en 0: completa todos tus objetivos 7 días seguidos para ganar tu primer escudo.",
+    "Encore {n} {days} validés de suite pour gagner le prochain bouclier.": "{n} {days} más completados seguidos para ganar el próximo escudo.",
     "Coucher (hier soir)": "Acostarse (anoche)",
     "Lever (ce matin)": "Levantarse (esta mañana)",
     "Effacer cette nuit": "Borrar esta noche",

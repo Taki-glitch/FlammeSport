@@ -22,7 +22,7 @@
         </div>
       </div>
       <div class="top-right">
-        <span class="chip" id="shields"></span>
+        <button type="button" class="chip" id="shields"></button>
         <button class="icon-btn" id="openSettings" aria-label="Réglages" data-ta="aria-label">⚙️</button>
       </div>
     </header>
@@ -352,6 +352,19 @@
     <h2 id="msTitle"></h2>
     <p id="msSub"></p>
     <button class="btn btn-primary btn-block" id="msClose" data-t>Continuer</button>
+  </dialog>
+
+  <dialog id="shieldInfo" aria-labelledby="shTitle">
+    <h2 id="shTitle" data-t>❄️ Boucliers de série</h2>
+    <div class="w-big" id="shCount"></div>
+    <div class="mini-bar" id="shBar" aria-hidden="true"><i></i></div>
+    <p id="shNext"></p>
+    <ul class="sh-rules">
+      <li data-t>Tu gagnes 1 bouclier tous les 7 jours validés de suite (2 au maximum).</li>
+      <li data-t>Si tu manques un jour, un bouclier est utilisé automatiquement et ta série continue.</li>
+      <li data-t>Sans bouclier, la série retombe à 0. Les jours de repos et de pause ne comptent pas comme manqués.</li>
+    </ul>
+    <button class="btn btn-primary btn-block" id="shClose" data-t>Compris</button>
   </dialog>
 
   <!-- Choix d'une icône -->

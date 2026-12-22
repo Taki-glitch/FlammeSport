@@ -127,6 +127,7 @@ body {
 .streak-num { font-size: 40px; font-weight: 900; line-height: 1; color: var(--timer); }
 .streak-label { font-size: 14px; font-weight: 700; color: var(--muted); }
 .chip {
+  border: 0; font-family: inherit; cursor: pointer; min-height: 44px;
   background: var(--chip-bg); color: var(--chip-text); font-weight: 900; border-radius: 99px;
   padding: 6px 10px; font-size: 14px; white-space: nowrap;
 }
@@ -563,3 +564,6 @@ input[type="time"]::-webkit-date-and-time-value,
 input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; min-height: 1.2em; margin: 0; }
 input[type="date"]::-webkit-datetime-edit,
 input[type="time"]::-webkit-datetime-edit { padding: 0; }
+
+/* v13 : explication des boucliers */
+.sh-rules { padding-left: 20px; margin: 10px 0 16px; display: grid; gap: 6px; }

@@ -13,6 +13,8 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Boucliers (v13)** : le badge ❄️ en haut est maintenant un bouton qui explique le système (1 bouclier tous les 7 jours validés de suite, 2 au maximum, utilisé automatiquement un jour manqué) et indique combien de jours il reste avant le prochain.
+
 **Correctif v12.1** : champs date / heure de la page Corps (et du jeûne) corrigés pour iPhone — ils ne se chevauchent plus et gardent la même hauteur que les autres champs.
 
 **Nouveautés v12**

@@ -958,3 +958,18 @@ test("sommeil : horaires nettoyés à l'import", () => {
   assert.deepStrictEqual(Object.keys(c.body.sleepTimes), ["2026-12-01"]);
   assert.deepStrictEqual(L.sanitizeState({ goals: [], logs: {} }).body.sleepTimes, {});
 });
+
+/* ---------- v13 : progression vers le prochain bouclier ---------- */
+test("simulate : jours restants avant le prochain bouclier", () => {
+  const s = L.freshState();
+  s.goals = [L.makeGoal({ id: "x", name: "X", unit: "rép.", target: 10, step: 5 }, "2026-01-01")];
+  assert.strictEqual(L.simulate(s, "2026-12-10").toNextShield, 7);
+  for (let d = 1; d <= 3; d++) L.setValue(s, "2026-12-0" + d, "x", 10);
+  assert.strictEqual(L.simulate(s, "2026-12-04").toNextShield, 4);
+  for (let d = 4; d <= 7; d++) L.setValue(s, "2026-12-0" + d, "x", 10);
+  let r = L.simulate(s, "2026-12-08");
+  assert.deepStrictEqual([r.freezes, r.toNextShield], [1, 7]);
+  for (let d = 8; d <= 14; d++) L.setValue(s, "2026-12-" + String(d).padStart(2, "0"), "x", 10);
+  r = L.simulate(s, "2026-12-15");
+  assert.deepStrictEqual([r.freezes, r.toNextShield], [2, null]); // maximum atteint
+});

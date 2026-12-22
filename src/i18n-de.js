@@ -2,6 +2,14 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "❄️ Boucliers de série": "❄️ Serienschilde",
+    "Tu gagnes 1 bouclier tous les 7 jours validés de suite (2 au maximum).": "Du bekommst alle 7 erledigten Tage in Folge 1 Schild (maximal 2).",
+    "Si tu manques un jour, un bouclier est utilisé automatiquement et ta série continue.": "Wenn du einen Tag verpasst, wird automatisch ein Schild eingesetzt und deine Serie läuft weiter.",
+    "Sans bouclier, la série retombe à 0. Les jours de repos et de pause ne comptent pas comme manqués.": "Ohne Schild fällt die Serie auf 0. Ruhe- und Pausentage zählen nicht als verpasst.",
+    "Compris": "Verstanden",
+    "Tu as le maximum de boucliers.": "Du hast die maximale Anzahl an Schilden.",
+    "Ta série est à 0 : valide tous tes objectifs 7 jours de suite pour gagner ton premier bouclier.": "Deine Serie steht bei 0: Erledige 7 Tage in Folge alle Ziele, um dein erstes Schild zu bekommen.",
+    "Encore {n} {days} validés de suite pour gagner le prochain bouclier.": "Noch {n} {days} in Folge erledigen, um das nächste Schild zu bekommen.",
     "Coucher (hier soir)": "Schlafengehen (gestern Abend)",
     "Lever (ce matin)": "Aufstehen (heute Morgen)",
     "Effacer cette nuit": "Diese Nacht löschen",
