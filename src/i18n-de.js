@@ -2,6 +2,12 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "+ Nouveau défi": "+ Neue Challenge",
+    "défi en cours": "Challenge aktiv",
+    "défis en cours": "Challenges aktiv",
+    "Plus long en cours": "Längste laufende",
+    "encore {d}": "noch {d}",
+    "Paliers": "Meilensteine",
     "{n} j": "{n} T",
     "Prochain palier : {n} {days}": "Nächster Meilenstein: {n} {days}",
     "🏆 Tous les paliers sont atteints !": "🏆 Alle Meilensteine erreicht!",
@@ -23,12 +29,10 @@
     "Sans vin": "Ohne Wein",
     "Sans sucre": "Ohne Zucker",
     "Sans viande": "Ohne Fleisch",
-    "Sans tabac": "Ohne Tabak",
     "Sans café": "Ohne Kaffee",
     "Sans soda": "Ohne Limonade",
     "Sans grignotage": "Ohne Naschen",
     "Sans fast-food": "Ohne Fast Food",
-    "Sans réseaux sociaux": "Ohne soziale Medien",
     "⏳ Jeûne": "⏳ Fasten",
     "🚫 Défis « sans… »": "🚫 „Ohne …“-Challenges",
     "Nouveau défi": "Neue Challenge",

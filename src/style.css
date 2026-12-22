@@ -580,3 +580,32 @@ input[type="time"]::-webkit-datetime-edit { padding: 0; }
 .chall-more { display: grid; gap: 8px; }
 .chall .btn-block { width: 100%; box-sizing: border-box; min-height: 48px; }
 .fast-chip[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* v15 : interface des défis */
+.chall-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; background: var(--chip-bg); color: var(--chip-text); border-radius: 16px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+.chall { gap: 12px; }
+.chall.is-record { border-color: var(--orange); }
+.chall-top { display: flex; gap: 14px; align-items: center; }
+.chall-ring { position: relative; width: 72px; height: 72px; flex: none; }
+.chall-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.chall-ring circle { fill: none; stroke-width: 7; }
+.cr-bg { stroke: var(--bar-bg); }
+.cr-bar { stroke: var(--orange); stroke-linecap: round; transition: stroke-dashoffset .6s linear; }
+.chall-ring span { position: absolute; inset: 0; display: grid; place-content: center; font-size: 28px; }
+.chall-main { min-width: 0; display: grid; gap: 2px; }
+.chall-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
+.chall .chall-time { font-size: 26px; line-height: 1.1; }
+.ch-next { margin: 0; font-size: 13px; }
+.chall-dots { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chall-dots li { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 99px; border: 2px solid var(--line); color: var(--muted); }
+.chall-dots li.got { background: var(--green); border-color: var(--green); color: #fff; }
+.chall-dots li.next { border-color: var(--orange); color: var(--text); }
+.chall-stats { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); }
+.chall-stats b { color: var(--text); }
+.chall-actions { display: grid; gap: 6px; }
+.chall-actions > .btn { width: 100%; min-height: 48px; box-sizing: border-box; }
+.chall-empty { text-align: center; }
+.chall-empty > div { font-size: 40px; }
+#challNewToggle { margin: 4px 0 12px; }
+#challForm { margin-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .cr-bar { transition: none; } }

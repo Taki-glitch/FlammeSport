@@ -13,6 +13,8 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Ressenti et note du jour** (😫 → 🤩 + texte libre)
 - **Modèles d'exercices** (squats, burpees, vélo, étirements…) pour ajouter un objectif en un clic
 
+**Nouveautés v15** — défis « sans… » : interface refaite. Chaque défi a sa carte avec un anneau de progression vers le prochain palier, le chrono en grand, le temps restant avant le palier, des pastilles de paliers (✓ atteints), le meilleur temps et les rechutes ; un résumé en haut (nombre de défis, plus long en cours) ; le formulaire « Nouveau défi » se déplie à la demande. Les idées « sans tabac » et « sans réseaux sociaux » ont été retirées (tu peux toujours créer un défi à ton nom ; les défis déjà créés restent).
+
 **Nouveautés v14** — onglet Jeûne : un commutateur **⏳ Jeûne / 🚫 Défis « sans… »**.
 - **Défis « sans… »** : sans alcool, bière, vin, sucre, viande, tabac, café, soda, grignotage, fast-food, réseaux sociaux, ou ton propre défi (nom + icône, jusqu'à 12 défis)
 - **Chrono du temps tenu** (jours, heures, minutes, secondes), avec heure de début modifiable si tu as commencé avant

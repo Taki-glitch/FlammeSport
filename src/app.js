@@ -286,31 +286,61 @@
   }
   $("modeFast").addEventListener("click", () => setFastMode("fast"));
   $("modeChall").addEventListener("click", () => setFastMode("chall"));
+  const RING_C = 2 * Math.PI * 30;
+  const mLabel = (d) => t("{n} j", { n: d });
+  function challLeft(c, i, now) { return i.next ? Math.ceil(Math.max(0, c.start + i.next * DAYMS - now) / 60000) * 60000 : 0; } // arrondi à la minute supérieure
   function renderChallenges() {
     const now = Date.now(), list = state.challenges;
-    $("challList").innerHTML = list.map((c) => {
-      const i = L.challengeInfo(c, now);
-      const nextTxt = i.next ? t("Prochain palier : {n} {days}", { n: i.next, days: tn(i.next, "jour", "jours") }) : t("🏆 Tous les paliers sont atteints !");
-      return `<div class="card chall" data-id="${esc(c.id)}" data-r="${i.reached.length}">
-        <div class="chall-head"><span aria-hidden="true">${esc(c.emoji)}</span><b>${esc(c.name)}</b>${i.isRecord ? `<span class="chall-rec">${t("🏆 Record !")}</span>` : ""}</div>
-        <div class="chall-time" role="timer" data-cstart="${c.start}">${chTime(i.elapsed)}</div>
-        <div class="mini-bar" aria-hidden="true"><i style="width:${Math.round(i.pct * 100)}%"></i></div>
-        <div class="hint">${nextTxt}</div>
-        <div class="recap-row"><span>${t("Meilleur temps")}</span><b>${chDur(i.best)}</b></div>
-        <div class="recap-row"><span>${t("Rechutes")}</span><b>${i.resets}</b></div>
-        <button type="button" class="btn btn-secondary btn-block" data-chall="relapse">${t("J'ai craqué")}</button>
-        <details class="chall-more"><summary>${t("Modifier")}</summary>
-          <label class="fast-custom"><span>${t("Commencé le")}</span><input type="datetime-local" data-chall-start value="${localInput(c.start)}" max="${localInput(now)}"></label>
-          <button type="button" class="btn btn-ghost btn-block" data-chall="del">${t("Supprimer ce défi")}</button>
-        </details></div>`;
-    }).join("") || `<p class="hint">${t("Aucun défi pour l'instant : choisis une idée ci-dessous ou crée le tien.")}</p>`;
+    const infos = list.map((c) => L.challengeInfo(c, now));
+    const sm = $("challSummary");
+    sm.hidden = !list.length;
+    if (list.length) {
+      const longest = Math.max(...infos.map((i) => i.elapsed));
+      sm.innerHTML = `<span>🔥 <b>${list.length}</b> ${tn(list.length, "défi en cours", "défis en cours")}</span><span>${t("Plus long en cours")} : <b>${chDur(longest)}</b></span>`;
+    }
+    $("challList").innerHTML = list.map((c, n) => {
+      const i = infos[n], left = challLeft(c, i, now);
+      const dots = L.CHALLENGE_MILESTONES.map((d) => `<li class="${i.reached.includes(d) ? "got" : d === i.next ? "next" : ""}">${i.reached.includes(d) ? "✓ " : ""}${mLabel(d)}</li>`).join("");
+      return `<article class="card chall${i.isRecord ? " is-record" : ""}" data-id="${esc(c.id)}" data-r="${i.reached.length}" aria-label="${esc(c.name)}">
+        <div class="chall-top">
+          <div class="chall-ring" aria-hidden="true">
+            <svg viewBox="0 0 72 72"><circle class="cr-bg" cx="36" cy="36" r="30"/><circle class="cr-bar" cx="36" cy="36" r="30" style="stroke-dasharray:${RING_C};stroke-dashoffset:${RING_C * (1 - i.pct)}"/></svg>
+            <span>${esc(c.emoji)}</span>
+          </div>
+          <div class="chall-main">
+            <div class="chall-name"><b>${esc(c.name)}</b>${i.isRecord ? `<span class="chall-rec">${t("🏆 Record !")}</span>` : ""}</div>
+            <div class="chall-time" role="timer" data-cstart="${c.start}">${chTime(i.elapsed)}</div>
+            <div class="ch-next hint">${i.next ? `${t("Prochain palier : {n} {days}", { n: i.next, days: tn(i.next, "jour", "jours") })} · <span class="ch-left" data-next="${c.start + i.next * DAYMS}">${t("encore {d}", { d: chDur(left) })}</span>` : t("🏆 Tous les paliers sont atteints !")}</div>
+          </div>
+        </div>
+        <ul class="chall-dots" aria-label="${esc(t("Paliers"))}">${dots}</ul>
+        <div class="chall-stats"><span>${t("Meilleur temps")} : <b>${chDur(i.best)}</b></span><span>${t("Rechutes")} : <b>${i.resets}</b></span></div>
+        <div class="chall-actions">
+          <button type="button" class="btn btn-secondary" data-chall="relapse">${t("J'ai craqué")}</button>
+          <details class="chall-more"><summary>${t("Modifier")}</summary>
+            <label class="fast-custom"><span>${t("Commencé le")}</span><input type="datetime-local" data-chall-start value="${localInput(c.start)}" max="${localInput(now)}"></label>
+            <button type="button" class="btn btn-ghost btn-block" data-chall="del">${t("Supprimer ce défi")}</button>
+          </details>
+        </div></article>`;
+    }).join("") || `<div class="card chall-empty"><div aria-hidden="true">🚫</div><p>${t("Aucun défi pour l'instant : choisis une idée ci-dessous ou crée le tien.")}</p></div>`;
     const used = new Set(list.map((c) => c.name.toLowerCase()));
     $("challTemplates").innerHTML = L.CHALLENGE_TEMPLATES.map((x) => {
       const n = t(x.name);
       return `<button type="button" class="fast-chip" data-tpl="${esc(n)}" data-emoji="${esc(x.emoji)}" ${used.has(n.toLowerCase()) ? "disabled" : ""}>${esc(x.emoji)} ${esc(n)}</button>`;
     }).join("");
-    $("challAdd").disabled = list.length >= L.CHALLENGE_MAX;
+    const full = list.length >= L.CHALLENGE_MAX;
+    $("challNewToggle").disabled = full;
+    if (!list.length) toggleChallForm(true);
   }
+  function toggleChallForm(open) {
+    $("challForm").hidden = !open;
+    $("challNewToggle").setAttribute("aria-expanded", String(open));
+  }
+  $("challNewToggle").addEventListener("click", () => {
+    const open = $("challForm").hidden;
+    toggleChallForm(open);
+    if (open) $("challForm").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
   function updateChallClock() {
     const now = Date.now();
     document.querySelectorAll("#challList .chall").forEach((el) => {
@@ -318,6 +348,10 @@
       if (!c) return;
       const i = L.challengeInfo(c, now);
       el.querySelector(".chall-time").textContent = chTime(i.elapsed);
+      const left = el.querySelector(".ch-left");
+      if (left) left.textContent = t("encore {d}", { d: chDur(challLeft(c, i, now)) });
+      const bar = el.querySelector(".cr-bar");
+      if (bar) bar.style.strokeDashoffset = String(RING_C * (1 - i.pct));
       if (i.reached.length > Number(el.dataset.r)) {
         toast(t("🏆 {name} : palier de {n} {days} atteint !", { name: c.name, n: i.reached[i.reached.length - 1], days: tn(i.reached[i.reached.length - 1], "jour", "jours") }));
         buzz([200, 100, 200]);
@@ -337,7 +371,7 @@
     const id = L.addChallenge(state, $("challName").value, $("challEmoji").value, Date.now(), start);
     if (!id) { toast(t("Donne un nom différent de tes autres défis")); return; }
     $("challName").value = ""; $("challEmoji").value = "🚫"; $("challStart").value = "";
-    save(); renderChallenges();
+    save(); toggleChallForm(false); renderChallenges();
     toast(t("🚫 Défi lancé : {name}", { name: state.challenges.find((c) => c.id === id).name }));
   });
   $("challList").addEventListener("click", (e) => {

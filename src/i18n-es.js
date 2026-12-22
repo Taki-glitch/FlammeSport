@@ -2,6 +2,12 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "+ Nouveau défi": "+ Nuevo reto",
+    "défi en cours": "reto en curso",
+    "défis en cours": "retos en curso",
+    "Plus long en cours": "Más largo en curso",
+    "encore {d}": "faltan {d}",
+    "Paliers": "Hitos",
     "{n} j": "{n} d",
     "Prochain palier : {n} {days}": "Próximo hito: {n} {days}",
     "🏆 Tous les paliers sont atteints !": "🏆 ¡Todos los hitos conseguidos!",
@@ -23,12 +29,10 @@
     "Sans vin": "Sin vino",
     "Sans sucre": "Sin azúcar",
     "Sans viande": "Sin carne",
-    "Sans tabac": "Sin tabaco",
     "Sans café": "Sin café",
     "Sans soda": "Sin refrescos",
     "Sans grignotage": "Sin picoteo",
     "Sans fast-food": "Sin comida rápida",
-    "Sans réseaux sociaux": "Sin redes sociales",
     "⏳ Jeûne": "⏳ Ayuno",
     "🚫 Défis « sans… »": "🚫 Retos «sin…»",
     "Nouveau défi": "Nuevo reto",

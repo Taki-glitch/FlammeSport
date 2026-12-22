@@ -112,8 +112,10 @@
       <div id="fastHistory"></div>
           </div>
       <div id="challPane" hidden>
+        <div id="challSummary" class="chall-summary" hidden></div>
         <div id="challList"></div>
-        <div class="card body-card">
+        <button type="button" class="btn btn-secondary btn-block" id="challNewToggle" aria-expanded="false" aria-controls="challForm" data-t>+ Nouveau défi</button>
+        <div class="card body-card" id="challForm" hidden>
           <h3 class="sub-title" data-t>Nouveau défi</h3>
           <div class="fast-presets" id="challTemplates" role="group" aria-label="Idées de défis" data-ta="aria-label"></div>
           <div class="body-grid">
