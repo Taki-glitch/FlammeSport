@@ -1030,12 +1030,10 @@
     { name: "Sans vin", emoji: "🍷" },
     { name: "Sans sucre", emoji: "🍬" },
     { name: "Sans viande", emoji: "🥩" },
-    { name: "Sans tabac", emoji: "🚬" },
     { name: "Sans café", emoji: "☕" },
     { name: "Sans soda", emoji: "🥤" },
     { name: "Sans grignotage", emoji: "🍪" },
     { name: "Sans fast-food", emoji: "🍔" },
-    { name: "Sans réseaux sociaux", emoji: "📱" },
   ];
   const cleanText = (v, max) => String(v === undefined || v === null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
   const cleanEmoji = (v) => Array.from(cleanText(v, 16)).slice(0, 2).join("") || "🚫";

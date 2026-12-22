@@ -21,6 +21,12 @@
   const DICTS = {};
 
   const EN = {
+    "+ Nouveau défi": "+ New challenge",
+    "défi en cours": "challenge in progress",
+    "défis en cours": "challenges in progress",
+    "Plus long en cours": "Longest running",
+    "encore {d}": "{d} to go",
+    "Paliers": "Milestones",
     "{n} j": "{n} d",
     "Prochain palier : {n} {days}": "Next milestone: {n} {days}",
     "🏆 Tous les paliers sont atteints !": "🏆 All milestones reached!",
@@ -42,12 +48,10 @@
     "Sans vin": "No wine",
     "Sans sucre": "No sugar",
     "Sans viande": "No meat",
-    "Sans tabac": "No tobacco",
     "Sans café": "No coffee",
     "Sans soda": "No soda",
     "Sans grignotage": "No snacking",
     "Sans fast-food": "No fast food",
-    "Sans réseaux sociaux": "No social media",
     "⏳ Jeûne": "⏳ Fasting",
     "🚫 Défis « sans… »": "🚫 “No…” challenges",
     "Nouveau défi": "New challenge",

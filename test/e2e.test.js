@@ -1006,13 +1006,16 @@ test("défis : idée, chrono qui avance, craquer garde le record, suppression", 
   assert.strictEqual(await page.locator("#challPane").isVisible(), true);
   assert.strictEqual(await page.locator("#fastPane").isVisible(), false);
   assert.match(await page.locator("#challList").innerText(), /Aucun défi/);
+  assert.strictEqual(await page.locator("#challForm").isVisible(), true); // sans défi, le formulaire est ouvert
   await page.click('#challTemplates [data-tpl="Sans alcool"]');
   assert.strictEqual(await page.locator("#challName").inputValue(), "Sans alcool");
   await page.fill("#challStart", "2026-12-12T12:00"); // il y a 2 jours
   await page.click("#challAdd");
   await page.locator(".chall").waitFor();
   assert.match(await page.locator(".chall-time").innerText(), /^2 j 00:00:/);
-  assert.match(await page.locator(".chall .hint").first().innerText(), /3 jours/);
+  assert.match(await page.locator(".chall .ch-next").innerText(), /3 jours · encore 1 j 00 h/);
+  assert.strictEqual(await page.locator("#challForm").isHidden(), true); // refermé après l'ajout
+  assert.match(await page.locator("#challSummary").innerText(), /1 défi en cours/);
   assert.strictEqual(await page.locator('#challTemplates [data-tpl="Sans alcool"]').isDisabled(), true);
   // le chrono avance et un palier est annoncé
   await page.clock.fastForward(24 * 3600 * 1000 + 5000);
@@ -1027,8 +1030,8 @@ test("défis : idée, chrono qui avance, craquer garde le record, suppression", 
   await page.click('[data-chall="relapse"]');
   await page.waitForFunction(() => /^00:00:/.test(document.querySelector(".chall-time").textContent));
   const txt = await page.locator(".chall").innerText();
-  assert.match(txt, /Meilleur temps\s*3 j 00 h/i);
-  assert.match(txt, /Rechutes\s*1/i);
+  assert.match(txt, /Meilleur temps : 3 j 00 h/);
+  assert.match(txt, /Rechutes : 1/);
   // suppression
   await page.locator(".chall-more summary").click();
   page.once("dialog", (d) => d.accept());
@@ -1045,6 +1048,10 @@ test("défis : défi personnalisé, doublon refusé, accessibilité", async (t) 
   await page.fill("#challEmoji", "📵");
   await page.click("#challAdd");
   await page.locator(".chall").waitFor();
+  await page.click("#challNewToggle");
+  assert.strictEqual(await page.locator("#challNewToggle").getAttribute("aria-expanded"), "true");
+  assert.strictEqual(await page.locator('#challTemplates [data-tpl="Sans tabac"]').count(), 0); // idée retirée
+  assert.strictEqual(await page.locator('#challTemplates [data-tpl="Sans réseaux sociaux"]').count(), 0);
   await page.fill("#challName", "sans écrans le soir");
   await page.click("#challAdd");
   assert.match(await page.locator("#toastMsg").innerText(), /nom différent/);
