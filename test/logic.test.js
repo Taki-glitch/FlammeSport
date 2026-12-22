@@ -973,3 +973,54 @@ test("simulate : jours restants avant le prochain bouclier", () => {
   r = L.simulate(s, "2026-12-15");
   assert.deepStrictEqual([r.freezes, r.toNextShield], [2, null]); // maximum atteint
 });
+
+/* ---------- v14 : défis « sans… » ---------- */
+test("défis : ajout, doublons, limites, démarrage dans le passé", () => {
+  const s = L.freshState();
+  const id = L.addChallenge(s, "Sans alcool", "🥃", 1000 * H, 990 * H);
+  assert.ok(id);
+  assert.strictEqual(s.challenges[0].start, 990 * H);
+  assert.strictEqual(L.addChallenge(s, "  sans ALCOOL ", "🍷", 1000 * H), null); // doublon
+  assert.strictEqual(L.addChallenge(s, "   ", "🍷", 1000 * H), null);
+  assert.ok(L.addChallenge(s, "Sans sucre", "", 1000 * H)); // même instant : id distinct
+  assert.strictEqual(s.challenges[1].emoji, "🚫");
+  assert.notStrictEqual(s.challenges[0].id, s.challenges[1].id);
+  const fut = L.addChallenge(s, "Sans tabac", "🚬", 1000 * H, 5000 * H);
+  assert.strictEqual(s.challenges.find((c) => c.id === fut).start, 1000 * H); // jamais dans le futur
+  for (let i = 0; i < 20; i++) L.addChallenge(s, "Défi " + i, "🎯", 1000 * H);
+  assert.strictEqual(s.challenges.length, L.CHALLENGE_MAX);
+});
+test("défis : craquer garde le record, remet le chrono à zéro et compte les rechutes", () => {
+  const s = L.freshState();
+  const id = L.addChallenge(s, "Sans vin", "🍷", 0 + 1, 1);
+  const D = 86400000;
+  let i = L.challengeInfo(s.challenges[0], 10 * D);
+  assert.strictEqual(i.isRecord, false); // pas de record tant qu'on n'a jamais craqué
+  assert.deepStrictEqual(i.reached, [1, 3, 7]);
+  assert.strictEqual(i.next, 14);
+  assert.ok(i.pct > 0.4 && i.pct < 0.5);
+  assert.strictEqual(L.relapseChallenge(s, id, 10 * D + 1), 10 * D);
+  i = L.challengeInfo(s.challenges[0], 12 * D + 1);
+  assert.strictEqual(i.best, 10 * D);
+  assert.strictEqual(i.resets, 1);
+  assert.strictEqual(i.isRecord, false);
+  assert.deepStrictEqual(i.reached, [1]);
+  i = L.challengeInfo(s.challenges[0], 25 * D);
+  assert.strictEqual(i.isRecord, true); // le nouvel essai dépasse l'ancien record
+  assert.strictEqual(L.relapseChallenge(s, "nope", 5), null);
+});
+test("défis : corriger le début, supprimer, nettoyage à l'import", () => {
+  const s = L.freshState();
+  const id = L.addChallenge(s, "Sans soda", "🥤", 100 * H);
+  assert.strictEqual(L.setChallengeStart(s, id, 50 * H, 100 * H), true);
+  assert.strictEqual(s.challenges[0].start, 50 * H);
+  L.setChallengeStart(s, id, 900 * H, 100 * H);
+  assert.strictEqual(s.challenges[0].start, 100 * H);
+  assert.strictEqual(L.setChallengeStart(s, id, NaN, 100 * H), false);
+  assert.strictEqual(L.removeChallenge(s, id), true);
+  assert.strictEqual(L.removeChallenge(s, id), false);
+  const c = L.sanitizeState({ goals: [], logs: {}, challenges: [{ id: "a", name: "Ok", start: 5, best: "x", resets: -3 }, { name: "", start: 5 }, { id: "a", name: "Doublon", start: 6 }, { name: "Sans début" }, null] });
+  assert.strictEqual(c.challenges.length, 1);
+  assert.deepStrictEqual([c.challenges[0].best, c.challenges[0].resets, c.challenges[0].emoji], [0, 0, "🚫"]);
+  assert.deepStrictEqual(L.sanitizeState({ goals: [], logs: {} }).challenges, []);
+});

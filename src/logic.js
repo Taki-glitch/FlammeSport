@@ -581,7 +581,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null) };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -679,7 +679,7 @@
     if (lastExport) settings.lastExport = lastExport;
     const snooze = cleanKey(rs.exportSnoozedUntil, null);
     if (snooze) settings.exportSnoozedUntil = snooze;
-    return { version: STATE_VERSION, goals, logs, notes, pauses, settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body) };
+    return { version: STATE_VERSION, goals, logs, notes, pauses, settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body), challenges: cleanChallenges(raw.challenges) };
   }
 
   /* ---------- v6 : « comme hier », couleurs ---------- */
@@ -1020,6 +1020,85 @@
     return { days, waterAvg: avg((d) => d.water), sleepAvg: avg((d) => d.sleep), waterGoal: b.goal.waterMl, sleepGoal: b.goal.sleepMin };
   }
 
+  /* ---------- v14 : défis « sans… » (chrono d'abstinence) ---------- */
+  const DAY_MS = 86400000;
+  const CHALLENGE_MAX = 12;
+  const CHALLENGE_MILESTONES = [1, 3, 7, 14, 30, 60, 90, 180, 365]; // en jours
+  const CHALLENGE_TEMPLATES = [
+    { name: "Sans alcool", emoji: "🥃" },
+    { name: "Sans bière", emoji: "🍺" },
+    { name: "Sans vin", emoji: "🍷" },
+    { name: "Sans sucre", emoji: "🍬" },
+    { name: "Sans viande", emoji: "🥩" },
+    { name: "Sans tabac", emoji: "🚬" },
+    { name: "Sans café", emoji: "☕" },
+    { name: "Sans soda", emoji: "🥤" },
+    { name: "Sans grignotage", emoji: "🍪" },
+    { name: "Sans fast-food", emoji: "🍔" },
+    { name: "Sans réseaux sociaux", emoji: "📱" },
+  ];
+  const cleanText = (v, max) => String(v === undefined || v === null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+  const cleanEmoji = (v) => Array.from(cleanText(v, 16)).slice(0, 2).join("") || "🚫";
+  function cleanChallenges(raw) {
+    const out = [];
+    for (const c of Array.isArray(raw) ? raw : []) {
+      const start = c && cleanMs(c.start), name = c && cleanText(c.name, 40);
+      if (!start || !name || out.length >= CHALLENGE_MAX) continue;
+      const id = cleanText(c.id, 24) || "c" + start;
+      if (out.some((x) => x.id === id)) continue;
+      out.push({ id, name, emoji: cleanEmoji(c.emoji), start, best: Math.max(0, Math.round(Number(c.best)) || 0), resets: Math.max(0, Math.min(9999, Math.round(Number(c.resets)) || 0)), since: cleanMs(c.since) || start });
+    }
+    return out;
+  }
+  function challenges(state) { if (!state.challenges) state.challenges = []; return state.challenges; }
+
+  /** Ajoute un défi qui démarre à `startMs` (maintenant par défaut). Renvoie son id, ou null (nom vide, doublon, trop de défis). */
+  function addChallenge(state, name, emoji, nowMs, startMs) {
+    const list = challenges(state), n = cleanText(name, 40);
+    if (!n || list.length >= CHALLENGE_MAX) return null;
+    if (list.some((c) => c.name.toLowerCase() === n.toLowerCase())) return null;
+    const start = Math.min(Math.round(startMs || nowMs), Math.round(nowMs));
+    let id = "c" + Math.round(nowMs).toString(36), i = 0;
+    while (list.some((c) => c.id === id)) id = "c" + Math.round(nowMs).toString(36) + "-" + ++i;
+    list.push({ id, name: n, emoji: cleanEmoji(emoji), start, best: 0, resets: 0, since: start });
+    return id;
+  }
+  function removeChallenge(state, id) {
+    const list = challenges(state), i = list.findIndex((c) => c.id === id);
+    if (i >= 0) list.splice(i, 1);
+    return i >= 0;
+  }
+  /** Corrige l'heure de début du défi en cours (jamais dans le futur). */
+  function setChallengeStart(state, id, startMs, nowMs) {
+    const c = challenges(state).find((x) => x.id === id);
+    if (!c || !cleanMs(startMs)) return false;
+    c.start = Math.min(Math.round(startMs), Math.round(nowMs));
+    return true;
+  }
+  /** « J'ai craqué » : le meilleur temps est conservé, le chrono repart de zéro. Renvoie la durée tenue. */
+  function relapseChallenge(state, id, nowMs) {
+    const c = challenges(state).find((x) => x.id === id);
+    if (!c) return null;
+    const held = Math.max(0, Math.round(nowMs) - c.start);
+    c.best = Math.max(c.best, held);
+    c.resets++;
+    c.start = Math.round(nowMs);
+    return held;
+  }
+  /** Temps tenu, record, paliers atteints et progression vers le prochain palier. */
+  function challengeInfo(c, nowMs) {
+    const elapsed = Math.max(0, nowMs - c.start);
+    const days = elapsed / DAY_MS;
+    const reached = CHALLENGE_MILESTONES.filter((d) => days >= d);
+    const next = CHALLENGE_MILESTONES.find((d) => days < d) || null;
+    const prev = reached.length ? reached[reached.length - 1] : 0;
+    return {
+      elapsed, best: Math.max(c.best, elapsed), resets: c.resets,
+      isRecord: c.resets > 0 && elapsed >= c.best && elapsed > 0,
+      reached, next, pct: next ? (days - prev) / (next - prev) : 1,
+    };
+  }
+
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
   function yearGrid(state, todayKey, weeks) {
     const n = weeks || 53;
@@ -1109,6 +1188,7 @@
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
     bestDay, isRecord, records, moveGoal, habits, toCSV,
     kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setSleepTimes, sleepDuration, setBodyGoals, bodyWeek,
+    CHALLENGE_TEMPLATES, CHALLENGE_MAX, CHALLENGE_MILESTONES, addChallenge, removeChallenge, setChallengeStart, relapseChallenge, challengeInfo,
     FAST_PRESETS, FAST_MIN_H, FAST_MAX_H, startFast, setFastHours, setFastStart, stopFast, cancelFast, fastInfo, fastStats, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,
     freshState, sanitizeState,

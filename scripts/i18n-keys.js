@@ -27,7 +27,7 @@ function keys() {
   // badges / titres de succès (T(title) dans logic.js : tableaux de [n, emoji, titre])
   for (const m of block(logic, /const STREAK_BADGES/).matchAll(new RegExp(String.raw`"[^"]*",\s*` + STR + String.raw`\]`, "g"))) out.add(unq(m[1]));
   // modèles et programmes : name / unit
-  for (const re of [/const TEMPLATES/, /const PROGRAMS/, /const FLAMES/]) {
+  for (const re of [/const TEMPLATES/, /const PROGRAMS/, /const FLAMES/, /const CHALLENGE_TEMPLATES/]) {
     const b = block(logic, re);
     for (const m of b.matchAll(new RegExp(String.raw`\bname:\s*` + STR, "g"))) out.add(unq(m[1]));
     for (const m of b.matchAll(new RegExp(String.raw`\bunit:\s*` + STR, "g"))) out.add(unq(m[1]));
