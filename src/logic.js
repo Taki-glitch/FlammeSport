@@ -293,7 +293,7 @@
    *  - aujourd'hui, non terminé : ne casse rien
    */
   function simulate(state, todayKey) {
-    const res = { streak: 0, best: 0, total: 0, freezes: 0, frozen: new Set() };
+    const res = { streak: 0, best: 0, total: 0, freezes: 0, frozen: new Set(), toNextShield: FREEZE_EVERY };
     const keys = Object.keys(state.logs).sort();
     if (keys.length === 0) return res;
     let key = keys[0], run = 0, freezes = 0;
@@ -311,6 +311,7 @@
     }
     res.streak = run;
     res.freezes = freezes;
+    res.toNextShield = freezes >= MAX_FREEZES ? null : FREEZE_EVERY - (run % FREEZE_EVERY);
     return res;
   }
 

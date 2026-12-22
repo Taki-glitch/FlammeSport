@@ -21,6 +21,14 @@
   const DICTS = {};
 
   const EN = {
+    "❄️ Boucliers de série": "❄️ Streak shields",
+    "Tu gagnes 1 bouclier tous les 7 jours validés de suite (2 au maximum).": "You earn 1 shield every 7 completed days in a row (2 at most).",
+    "Si tu manques un jour, un bouclier est utilisé automatiquement et ta série continue.": "If you miss a day, a shield is used automatically and your streak goes on.",
+    "Sans bouclier, la série retombe à 0. Les jours de repos et de pause ne comptent pas comme manqués.": "Without a shield, the streak drops back to 0. Rest and pause days don't count as missed.",
+    "Compris": "Got it",
+    "Tu as le maximum de boucliers.": "You have the maximum number of shields.",
+    "Ta série est à 0 : valide tous tes objectifs 7 jours de suite pour gagner ton premier bouclier.": "Your streak is at 0: complete all your goals 7 days in a row to earn your first shield.",
+    "Encore {n} {days} validés de suite pour gagner le prochain bouclier.": "{n} more {days} completed in a row to earn the next shield.",
     "Coucher (hier soir)": "Bedtime (last night)",
     "Lever (ce matin)": "Wake-up (this morning)",
     "Effacer cette nuit": "Clear this night",

@@ -397,6 +397,18 @@
     sh.title = t("Bouclier : sauve ta série un jour manqué. +1 tous les {every} jours de suite (max {max}).", { every: L.FREEZE_EVERY, max: L.MAX_FREEZES });
   }
 
+  $("shields").addEventListener("click", () => {
+    $("shCount").textContent = "❄️ " + sim.freezes + " / " + L.MAX_FREEZES;
+    const full = sim.toNextShield === null;
+    $("shBar").hidden = full;
+    $("shBar").firstElementChild.style.width = (full ? 100 : ((L.FREEZE_EVERY - sim.toNextShield) / L.FREEZE_EVERY) * 100) + "%";
+    $("shNext").textContent = full ? t("Tu as le maximum de boucliers.")
+      : sim.streak === 0 ? t("Ta série est à 0 : valide tous tes objectifs 7 jours de suite pour gagner ton premier bouclier.")
+      : t("Encore {n} {days} validés de suite pour gagner le prochain bouclier.", { n: sim.toNextShield, days: tn(sim.toNextShield, "jour", "jours") });
+    $("shieldInfo").showModal();
+  });
+  $("shClose").addEventListener("click", () => $("shieldInfo").close());
+
   function renderBanner() {
     const b = $("banner");
     const st = L.dayStatus(state, today);
