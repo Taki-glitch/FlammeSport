@@ -996,3 +996,60 @@ test("boucliers : 7 jours validés donnent un bouclier qui sauve un jour manqué
   assert.match(await page.locator("#shields").innerText(), /0\/2/);
   assert.deepStrictEqual(errors, []);
 });
+
+/* ===================== v14 : défis « sans… » ===================== */
+
+test("défis : idée, chrono qui avance, craquer garde le record, suppression", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="fasting"]');
+  await page.click("#modeChall");
+  assert.strictEqual(await page.locator("#challPane").isVisible(), true);
+  assert.strictEqual(await page.locator("#fastPane").isVisible(), false);
+  assert.match(await page.locator("#challList").innerText(), /Aucun défi/);
+  await page.click('#challTemplates [data-tpl="Sans alcool"]');
+  assert.strictEqual(await page.locator("#challName").inputValue(), "Sans alcool");
+  await page.fill("#challStart", "2026-12-12T12:00"); // il y a 2 jours
+  await page.click("#challAdd");
+  await page.locator(".chall").waitFor();
+  assert.match(await page.locator(".chall-time").innerText(), /^2 j 00:00:/);
+  assert.match(await page.locator(".chall .hint").first().innerText(), /3 jours/);
+  assert.strictEqual(await page.locator('#challTemplates [data-tpl="Sans alcool"]').isDisabled(), true);
+  // le chrono avance et un palier est annoncé
+  await page.clock.fastForward(24 * 3600 * 1000 + 5000);
+  await page.waitForFunction(() => /^3 j 00:00:/.test(document.querySelector(".chall-time").textContent));
+  // persistance
+  await page.reload();
+  await page.click('.nav [data-tab="fasting"]');
+  await page.click("#modeChall");
+  assert.match(await page.locator(".chall-time").innerText(), /^3 j /);
+  // craquer : record conservé
+  page.once("dialog", (d) => d.accept());
+  await page.click('[data-chall="relapse"]');
+  await page.waitForFunction(() => /^00:00:/.test(document.querySelector(".chall-time").textContent));
+  const txt = await page.locator(".chall").innerText();
+  assert.match(txt, /Meilleur temps\s*3 j 00 h/i);
+  assert.match(txt, /Rechutes\s*1/i);
+  // suppression
+  await page.locator(".chall-more summary").click();
+  page.once("dialog", (d) => d.accept());
+  await page.click('[data-chall="del"]');
+  await page.waitForFunction(() => !document.querySelector(".chall"));
+  assert.deepStrictEqual(errors, []);
+});
+
+test("défis : défi personnalisé, doublon refusé, accessibilité", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="fasting"]');
+  await page.click("#modeChall");
+  await page.fill("#challName", "Sans écrans le soir");
+  await page.fill("#challEmoji", "📵");
+  await page.click("#challAdd");
+  await page.locator(".chall").waitFor();
+  await page.fill("#challName", "sans écrans le soir");
+  await page.click("#challAdd");
+  assert.match(await page.locator("#toastMsg").innerText(), /nom différent/);
+  assert.strictEqual(await page.locator(".chall").count(), 1);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});

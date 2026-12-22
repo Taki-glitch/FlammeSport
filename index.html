@@ -85,6 +85,11 @@
 
     <!-- Onglet : Jeûne -->
     <section id="tab-fasting" class="tab" aria-label="Jeûne" data-ta="aria-label" hidden>
+      <div class="seg" role="group" aria-label="Type de suivi" data-ta="aria-label">
+        <button type="button" id="modeFast" aria-pressed="true" data-t>⏳ Jeûne</button>
+        <button type="button" id="modeChall" aria-pressed="false" data-t>🚫 Défis « sans… »</button>
+      </div>
+      <div id="fastPane">
       <div class="card fast-card">
         <div class="fast-ring">
           <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="fr-bg" cx="60" cy="60" r="52"/><circle class="fr-bar" id="fastBar" cx="60" cy="60" r="52"/></svg>
@@ -105,6 +110,21 @@
       <h3 class="sub-title" id="fastHistTitle" data-t>Historique des jeûnes</h3>
       <div id="fastStats"></div>
       <div id="fastHistory"></div>
+          </div>
+      <div id="challPane" hidden>
+        <div id="challList"></div>
+        <div class="card body-card">
+          <h3 class="sub-title" data-t>Nouveau défi</h3>
+          <div class="fast-presets" id="challTemplates" role="group" aria-label="Idées de défis" data-ta="aria-label"></div>
+          <div class="body-grid">
+            <label class="span2"><span data-t>Nom du défi</span><input type="text" id="challName" maxlength="40" placeholder="Sans alcool, sans sucre…"></label>
+            <label><span data-t>Icône</span><input type="text" id="challEmoji" maxlength="4" value="🚫"></label>
+            <label><span data-t>Commencé le (facultatif)</span><input type="datetime-local" id="challStart"></label>
+          </div>
+          <button class="btn btn-primary btn-block" id="challAdd" data-t>+ Commencer ce défi</button>
+        </div>
+        <p class="hint" data-t>Le chrono compte le temps tenu sans craquer. Si tu craques, ton record est conservé et tu repars de zéro : ce n'est pas grave, l'important est de recommencer. Si tu as du mal à t'arrêter (alcool, tabac…), n'hésite pas à demander l'aide d'un professionnel de santé.</p>
+      </div>
     </section>
 
     <!-- Onglet : Corps -->

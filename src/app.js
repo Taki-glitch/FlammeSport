@@ -264,7 +264,105 @@
     if (!confirm(t("Annuler ce jeûne ? Il ne sera pas enregistré."))) return;
     L.cancelFast(state); save(); fastNotify(); renderFasting();
   });
-  setInterval(() => { if (tab === "fasting" && !document.hidden) updateFastClock(); }, 1000);
+
+  /* ---------- Défis « sans… » ---------- */
+  let fastMode = "fast";
+  const DAYMS = 86400000;
+  const chTime = (ms) => {
+    const d = Math.floor(ms / DAYMS), c = fastClock(ms % DAYMS);
+    return d > 0 ? `${t("{n} j", { n: d })} ${c}` : c;
+  };
+  const chDur = (ms) => {
+    const d = Math.floor(ms / DAYMS), h = Math.floor((ms % DAYMS) / 3600000);
+    return d > 0 ? `${t("{n} j", { n: d })} ${pad2(h)} h` : hm(ms);
+  };
+  function setFastMode(m) {
+    fastMode = m;
+    $("modeFast").setAttribute("aria-pressed", String(m === "fast"));
+    $("modeChall").setAttribute("aria-pressed", String(m === "chall"));
+    $("fastPane").hidden = m !== "fast";
+    $("challPane").hidden = m !== "chall";
+    if (m === "chall") renderChallenges(); else renderFasting();
+  }
+  $("modeFast").addEventListener("click", () => setFastMode("fast"));
+  $("modeChall").addEventListener("click", () => setFastMode("chall"));
+  function renderChallenges() {
+    const now = Date.now(), list = state.challenges;
+    $("challList").innerHTML = list.map((c) => {
+      const i = L.challengeInfo(c, now);
+      const nextTxt = i.next ? t("Prochain palier : {n} {days}", { n: i.next, days: tn(i.next, "jour", "jours") }) : t("🏆 Tous les paliers sont atteints !");
+      return `<div class="card chall" data-id="${esc(c.id)}" data-r="${i.reached.length}">
+        <div class="chall-head"><span aria-hidden="true">${esc(c.emoji)}</span><b>${esc(c.name)}</b>${i.isRecord ? `<span class="chall-rec">${t("🏆 Record !")}</span>` : ""}</div>
+        <div class="chall-time" role="timer" data-cstart="${c.start}">${chTime(i.elapsed)}</div>
+        <div class="mini-bar" aria-hidden="true"><i style="width:${Math.round(i.pct * 100)}%"></i></div>
+        <div class="hint">${nextTxt}</div>
+        <div class="recap-row"><span>${t("Meilleur temps")}</span><b>${chDur(i.best)}</b></div>
+        <div class="recap-row"><span>${t("Rechutes")}</span><b>${i.resets}</b></div>
+        <button type="button" class="btn btn-secondary btn-block" data-chall="relapse">${t("J'ai craqué")}</button>
+        <details class="chall-more"><summary>${t("Modifier")}</summary>
+          <label class="fast-custom"><span>${t("Commencé le")}</span><input type="datetime-local" data-chall-start value="${localInput(c.start)}" max="${localInput(now)}"></label>
+          <button type="button" class="btn btn-ghost btn-block" data-chall="del">${t("Supprimer ce défi")}</button>
+        </details></div>`;
+    }).join("") || `<p class="hint">${t("Aucun défi pour l'instant : choisis une idée ci-dessous ou crée le tien.")}</p>`;
+    const used = new Set(list.map((c) => c.name.toLowerCase()));
+    $("challTemplates").innerHTML = L.CHALLENGE_TEMPLATES.map((x) => {
+      const n = t(x.name);
+      return `<button type="button" class="fast-chip" data-tpl="${esc(n)}" data-emoji="${esc(x.emoji)}" ${used.has(n.toLowerCase()) ? "disabled" : ""}>${esc(x.emoji)} ${esc(n)}</button>`;
+    }).join("");
+    $("challAdd").disabled = list.length >= L.CHALLENGE_MAX;
+  }
+  function updateChallClock() {
+    const now = Date.now();
+    document.querySelectorAll("#challList .chall").forEach((el) => {
+      const c = state.challenges.find((x) => x.id === el.dataset.id);
+      if (!c) return;
+      const i = L.challengeInfo(c, now);
+      el.querySelector(".chall-time").textContent = chTime(i.elapsed);
+      if (i.reached.length > Number(el.dataset.r)) {
+        toast(t("🏆 {name} : palier de {n} {days} atteint !", { name: c.name, n: i.reached[i.reached.length - 1], days: tn(i.reached[i.reached.length - 1], "jour", "jours") }));
+        buzz([200, 100, 200]);
+        renderChallenges();
+      }
+    });
+  }
+  $("challTemplates").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tpl]");
+    if (!b) return;
+    $("challName").value = b.dataset.tpl;
+    $("challEmoji").value = b.dataset.emoji;
+    $("challName").focus();
+  });
+  $("challAdd").addEventListener("click", () => {
+    const start = $("challStart").value ? new Date($("challStart").value).getTime() : null;
+    const id = L.addChallenge(state, $("challName").value, $("challEmoji").value, Date.now(), start);
+    if (!id) { toast(t("Donne un nom différent de tes autres défis")); return; }
+    $("challName").value = ""; $("challEmoji").value = "🚫"; $("challStart").value = "";
+    save(); renderChallenges();
+    toast(t("🚫 Défi lancé : {name}", { name: state.challenges.find((c) => c.id === id).name }));
+  });
+  $("challList").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-chall]");
+    const card = e.target.closest(".chall");
+    if (!b || !card) return;
+    const c = state.challenges.find((x) => x.id === card.dataset.id);
+    if (!c) return;
+    if (b.dataset.chall === "relapse") {
+      if (!confirm(t("Tu as craqué ? Ton record est conservé et le chrono repart de zéro. Ce n'est pas grave : recommence !"))) return;
+      const held = L.relapseChallenge(state, c.id, Date.now());
+      save(); renderChallenges();
+      toast(t("💪 Tu avais tenu {d}. Nouveau départ !", { d: chDur(held) }));
+    } else if (b.dataset.chall === "del") {
+      if (!confirm(t("Supprimer ce défi ? Son chrono et son record seront perdus."))) return;
+      L.removeChallenge(state, c.id); save(); renderChallenges();
+    }
+  });
+  $("challList").addEventListener("change", (e) => {
+    if (!e.target.matches("[data-chall-start]")) return;
+    const card = e.target.closest(".chall");
+    const ms = new Date(e.target.value).getTime();
+    if (L.setChallengeStart(state, card.dataset.id, ms, Date.now())) { save(); renderChallenges(); }
+  });
+  setInterval(() => { if (tab === "fasting" && !document.hidden) { if (fastMode === "fast") updateFastClock(); else updateChallClock(); } }, 1000);
 
 
   /* ---------- Corps : poids, eau, sommeil ---------- */
