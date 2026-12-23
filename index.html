@@ -37,6 +37,7 @@
     <section id="tab-today" class="tab" aria-label="Aujourd'hui" data-ta="aria-label">
       <div class="week" id="week" role="group" aria-label="7 derniers jours" data-ta="aria-label"></div>
       <div class="stats" id="stats"></div>
+      <div id="summary"></div>
       <div id="progress"></div>
       <div id="recapNudge"></div>
       <div id="backupNudge"></div>
@@ -77,6 +78,7 @@
       <div id="recap"></div>
       <div id="habitsTitle"><h3 class="sub-title" data-t>📈 Tes habitudes</h3></div>
       <div id="habits"></div>
+      <div id="bodyHabits"></div>
       <h3 class="sub-title" data-t>🏅 Records personnels</h3>
       <div id="records"></div>
       <h3 class="sub-title" data-t>Évolution</h3>
@@ -114,6 +116,7 @@
       <div id="challPane" hidden>
         <div id="challSummary" class="chall-summary" hidden></div>
         <div id="challList"></div>
+        <div id="challRecap"></div>
         <button type="button" class="btn btn-secondary btn-block" id="challNewToggle" aria-expanded="false" aria-controls="challForm" data-t>+ Nouveau défi</button>
         <div class="card body-card" id="challForm" hidden>
           <h3 class="sub-title" data-t>Nouveau défi</h3>
@@ -172,6 +175,17 @@
         <label class="fast-custom"><span data-t>Objectif (heures)</span><input type="number" id="sleepGoal" min="3" max="16" step="0.25" inputmode="decimal"></label>
         <div id="sleepSummary"></div>
         <div class="wk" id="sleepWeek"></div>
+      </div>
+      <div class="card body-card" id="measureCard">
+        <h3 class="card-title" data-t>📏 Mesures</h3>
+        <div id="measureSummary"></div>
+        <div id="measureChart"></div>
+        <div class="body-grid">
+          <label><span data-t>Mesure</span><select id="mType"></select></label>
+          <label><span id="mUnitLabel"></span><input type="number" id="mValue" step="0.1" inputmode="decimal"></label>
+        </div>
+        <button class="btn btn-primary btn-block" id="mSave" data-t>Enregistrer</button>
+        <div id="measureList"></div>
       </div>
       <p class="hint" data-t>Ces suivis sont facultatifs et ne changent pas ta série. Le poids n'est qu'un indicateur parmi d'autres : pour fixer un objectif adapté, un professionnel de santé peut t'aider.</p>
     </section>
@@ -242,10 +256,12 @@
         <option value="blue" data-t>Bleu</option>
         <option value="purple" data-t>Violet</option>
         <option value="pink" data-t>Rose</option>
+        <option value="teal" data-t>Turquoise</option>
+        <option value="red" data-t>Rouge</option>
       </select>
     </label>
     <label class="field-inline" for="flameSel"><span data-t>Flamme</span><select id="flameSel"></select></label>
-    <p class="hint" data-t>De nouvelles flammes se débloquent avec ton record de série (7, 30 et 100 jours).</p>
+    <p class="hint" data-t>De nouvelles flammes se débloquent avec ton record de série (3, 7, 14, 30 et 100 jours).</p>
     <label class="check"><input type="checkbox" id="vibrationOn"><span data-t>Vibrations</span></label>
     <label class="check"><input type="checkbox" id="soundsOn"><span data-t>Sons de célébration</span></label>
     <label class="field-inline" for="langSel"><span data-t>Langue</span>
@@ -258,6 +274,11 @@
       </select>
     </label>
 
+    <h3 data-t>Onglets et accueil</h3>
+    <label class="check"><input type="checkbox" id="summaryOn"><span data-t>Résumé du jour sur l'écran d'accueil</span></label>
+    <div id="tabsList" class="tabs-list"></div>
+    <p class="hint" data-t>Utilise ▲ ▼ pour changer l'ordre et la case pour masquer un onglet.</p>
+
     <h3 data-t>Rappel</h3>
     <label class="check"><input type="checkbox" id="remindOn"><span data-t>Me rappeler si ma journée n'est pas validée</span></label>
     <label class="field-inline"><span data-t>À partir de</span><input type="time" id="remindTime" value="19:00"></label>
@@ -266,6 +287,23 @@
     <h3 data-t>Installer l'appli</h3>
     <button class="btn btn-secondary" id="installBtn" hidden data-t>📲 Installer FlammeSport</button>
     <p class="hint" id="installHint" data-t>Sur iPhone : Partager → « Sur l'écran d'accueil ». Sur Android / ordinateur : menu du navigateur → « Installer l'application ».</p>
+
+    <h3 data-t>Rappels santé</h3>
+    <label class="check"><input type="checkbox" id="remWaterOn"><span data-t>Me rappeler de boire de l'eau</span></label>
+    <div class="rem-row" id="remWaterRow">
+      <label class="field-inline"><span data-t>De</span><input type="time" id="remWaterFrom"></label>
+      <label class="field-inline"><span data-t>À</span><input type="time" id="remWaterTo"></label>
+      <label class="field-inline"><span data-t>Toutes les (h)</span><input type="number" id="remWaterEvery" min="1" max="6" step="1" inputmode="numeric"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="remWeighOn"><span data-t>Me rappeler de me peser chaque semaine</span></label>
+    <div class="rem-row" id="remWeighRow">
+      <label class="field-inline"><span data-t>Jour</span><select id="remWeighDay"></select></label>
+      <label class="field-inline"><span data-t>Heure</span><input type="time" id="remWeighTime"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="remBedOn"><span data-t>Me rappeler l'heure du coucher</span></label>
+    <div class="rem-row" id="remBedRow">
+      <label class="field-inline"><span data-t>Heure</span><input type="time" id="remBedTime"></label>
+    </div>
 
     <h3 data-t>Suivi du corps</h3>
     <label class="check"><input type="checkbox" id="bodyOn"><span data-t>Afficher l'onglet Corps (poids, eau, sommeil)</span></label>

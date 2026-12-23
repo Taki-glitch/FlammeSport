@@ -143,3 +143,13 @@ Incrémente `CACHE` dans `sw.js` à chaque version : c'est ce changement qui dé
 - **Rappel appli fermée** : une vraie notification push planifiée demande un petit serveur (Web Push). Aujourd'hui, le rappel part quand l'appli est ouverte ou en arrière-plan.
 - **Synchronisation multi-appareils** : nécessite un compte et une base de données (Supabase, Firebase…). En attendant : export / import JSON.
 - Défis entre amis / classement, import Strava ou Apple Santé : nécessitent un serveur et des comptes.
+
+## Nouveautés v16
+
+- **Résumé du jour** sur l'écran d'accueil : eau, sommeil, poids, jeûne en cours et défis, en un coup d'œil (touche une tuile pour ouvrir l'onglet). Désactivable dans les réglages.
+- **Rappels santé** (en plus du rappel de journée) : boire de l'eau (plage horaire et fréquence au choix), pesée hebdomadaire (jour et heure), heure du coucher. Notifications locales, comme les autres : elles demandent que l'appli soit ouverte ou en arrière-plan.
+- **Mesures du corps** : tour de taille, hanches, poitrine, bras, cuisse (cm, ou pouces si l'unité est en lb) avec courbe.
+- **Habitudes** : cartes de chaleur eau et sommeil sur 12 semaines, et corrélations simples (« les jours où tu dors au moins 7 h, tu valides ta journée … % du temps »).
+- **Défis** : pause et reprise (le temps de pause n'est pas compté), objectif sportif lié, récap de la semaine, partage d'une image du défi.
+- **Personnalisation** : ordre et masquage des onglets, deux nouvelles couleurs (turquoise, rouge) et deux nouvelles flammes (rose dès 3 jours, dorée dès 14 jours).
+

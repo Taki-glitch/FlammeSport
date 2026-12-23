@@ -730,14 +730,14 @@ test("flammes : verrouillées sous 7 jours, débloquées par le record, appliqu�
   const { page, errors } = await open(t);
   await page.click("#openSettings");
   let opts = await page.locator("#flameSel option").evaluateAll((o) => o.map((x) => ({ v: x.value, d: x.disabled })));
-  assert.deepStrictEqual(opts.map((o) => o.d), [false, true, true, true]);
+  assert.deepStrictEqual(opts.map((o) => o.d), [false, true, true, true, true, true]);
   await page.click("#settings .dlg-head button");
   // 7 jours de record : la bleue se débloque (les autres restent verrouillées)
   await seedOne(page, ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
   await page.reload();
   await page.click("#openSettings");
   opts = await page.locator("#flameSel option").evaluateAll((o) => o.map((x) => x.disabled));
-  assert.deepStrictEqual(opts, [false, false, true, true]);
+  assert.deepStrictEqual(opts, [false, false, false, true, true, true]); // classique, rose (3 j), bleue (7 j)
   await page.selectOption("#flameSel", "blue");
   assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.flame), "blue");
   await page.reload();
@@ -1058,5 +1058,128 @@ test("défis : défi personnalisé, doublon refusé, accessibilité", async (t) 
   assert.strictEqual(await page.locator(".chall").count(), 1);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});
+
+/* ===================== v16 ===================== */
+const settingsOpen = async (page) => { await page.click("#openSettings"); await page.locator("#settings").waitFor({ state: "visible" }); };
+const settingsClose = async (page) => { await page.keyboard.press("Escape"); await page.locator("#settings").waitFor({ state: "hidden" }); };
+
+test("résumé du jour : tuiles eau / sommeil / défis et navigation", async (t) => {
+  const { page, errors } = await open(t);
+  assert.strictEqual(await page.locator("#summary .sum-tile").count(), 0); // rien à résumer au départ
+  await settingsOpen(page);
+  await page.check("#bodyOn");
+  await settingsClose(page);
+  const tiles = await page.locator("#summary .sum-tile").allInnerTexts();
+  assert.strictEqual(tiles.length, 2); // eau + sommeil
+  assert.match(tiles.join(" "), /0 L/);
+  await page.click('.nav [data-tab="body"]');
+  await page.click('#waterBtns [data-w="250"]');
+  await page.click('.nav [data-tab="today"]');
+  assert.match(await page.locator("#summary").innerText(), /0[,.]\d+ L/);
+  // défi → tuile + navigation vers l'onglet des défis
+  await page.click('.nav [data-tab="fasting"]');
+  await page.click("#modeChall");
+  await page.fill("#challName", "Sans soda");
+  await page.click("#challAdd");
+  await page.click('.nav [data-tab="today"]');
+  await page.locator("#summary .chall-tile").click();
+  assert.strictEqual(await page.locator("#challPane").isVisible(), true);
+  // désactivable
+  await settingsOpen(page);
+  await page.uncheck("#summaryOn");
+  await settingsClose(page);
+  assert.strictEqual(await page.locator("#summary .sum-tile").count(), 0);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("onglets : masquer et réordonner depuis les réglages", async (t) => {
+  const { page, errors } = await open(t);
+  await settingsOpen(page);
+  await page.uncheck('[data-tabshow="stats"]');
+  await page.click('[data-tabmove="badges"][data-dir="-1"]');
+  await settingsClose(page);
+  const labels = await page.locator(".nav button:not([hidden])").evaluateAll((b) => b.map((x) => x.dataset.tab));
+  assert.deepStrictEqual(labels, ["today", "calendar", "fasting", "badges"]);
+  await page.reload();
+  assert.strictEqual(await page.locator('.nav [data-tab="stats"]').isHidden(), true);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("mesures du corps : enregistrer, courbe, supprimer", async (t) => {
+  const { page, errors } = await open(t);
+  await settingsOpen(page); await page.check("#bodyOn"); await settingsClose(page);
+  await page.click('.nav [data-tab="body"]');
+  await page.selectOption("#mType", "waist");
+  await page.fill("#mValue", "90");
+  await page.click("#mSave");
+  assert.match(await page.locator("#measureSummary").innerText(), /90 cm/);
+  await page.fill("#mValue", "88,5".replace(",", "."));
+  await page.click("#mSave"); // même jour : remplace
+  assert.match(await page.locator("#measureSummary").innerText(), /88[,.]5 cm/);
+  await page.fill("#mValue", "1");
+  await page.click("#mSave");
+  assert.match(await page.locator("#toastMsg").innerText(), /non valide/);
+  await page.click("[data-mdel]");
+  assert.match(await page.locator("#measureSummary").innerText(), /Aucun relevé/);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("rappels santé : réglages conservés après rechargement", async (t) => {
+  const { page, errors, context } = await open(t);
+  await context.grantPermissions(["notifications"]);
+  await settingsOpen(page);
+  await page.check("#remWaterOn");
+  await page.fill("#remWaterEvery", "3");
+  await page.check("#remBedOn");
+  await page.fill("#remBedTime", "23:00");
+  await settingsClose(page);
+  await page.reload();
+  await settingsOpen(page);
+  assert.strictEqual(await page.locator("#remWaterOn").isChecked(), true);
+  assert.strictEqual(await page.inputValue("#remWaterEvery"), "3");
+  assert.strictEqual(await page.inputValue("#remBedTime"), "23:00");
+  assert.strictEqual(await page.locator("#remWeighOn").isChecked(), false);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("défis : pause, reprise, objectif lié et récap", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click('.nav [data-tab="fasting"]');
+  await page.click("#modeChall");
+  await page.fill("#challName", "Sans sucre");
+  await page.click("#challAdd");
+  await page.locator(".chall").waitFor();
+  await page.click('[data-chall="pause"]');
+  assert.match(await page.locator(".chall").innerText(), /En pause/);
+  await page.click('[data-chall="resume"]');
+  assert.doesNotMatch(await page.locator(".chall").innerText(), /En pause/);
+  await page.locator(".chall-more summary").click();
+  await page.selectOption("[data-chall-goal]", { index: 1 });
+  assert.match(await page.locator(".chall-goal").innerText(), /à faire aujourd'hui/);
+  assert.strictEqual(await page.locator("#challRecap details").count(), 1);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("habitudes eau/sommeil : carte de chaleur dans Stats, accessible", async (t) => {
+  const { page, errors } = await open(t);
+  await settingsOpen(page); await page.check("#bodyOn"); await settingsClose(page);
+  await page.click('.nav [data-tab="body"]');
+  await page.click('#waterBtns [data-w="250"]');
+  await page.click('.nav [data-tab="stats"]');
+  assert.strictEqual(await page.locator("#bodyHabits svg.heat").count(), 1);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("nouveaux thèmes : turquoise appliqué", async (t) => {
+  const { page, errors } = await open(t);
+  await settingsOpen(page);
+  await page.selectOption("#accentSel", "teal");
+  assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.accent), "teal");
   assert.deepStrictEqual(errors, []);
 });
