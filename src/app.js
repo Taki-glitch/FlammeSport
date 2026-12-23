@@ -45,7 +45,7 @@
     const ac = state.settings.accent;
     if (ac && ac !== "green") root.dataset.accent = ac; else delete root.dataset.accent;
     const dark = th === "dark" || (th !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#121212" : ({ green: "#58cc02", blue: "#1cb0f6", purple: "#a56cff", pink: "#ff6b9d" }[ac] || "#58cc02"));
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#121212" : ({ green: "#58cc02", blue: "#1cb0f6", purple: "#a56cff", pink: "#ff6b9d", teal: "#14b8a6", red: "#ef4444" }[ac] || "#58cc02"));
   }
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
 
@@ -289,7 +289,19 @@
   const RING_C = 2 * Math.PI * 30;
   const mLabel = (d) => t("{n} j", { n: d });
   function challLeft(c, i, now) { return i.next ? Math.ceil(Math.max(0, c.start + i.next * DAYMS - now) / 60000) * 60000 : 0; } // arrondi à la minute supérieure
+  /** Pastille « objectif lié » : état du jour de l'exercice rattaché au défi. */
+  function goalChip(c) {
+    const g = c.goalId && state.goals.find((x) => x.id === c.goalId);
+    if (!g) return "";
+    const done = L.isGoalDone(state, today, g);
+    return `<div class="chall-goal ${done ? "ok" : ""}">🎯 ${esc(g.emoji)} ${esc(g.name)} · ${done ? t("fait aujourd'hui ✓") : t("à faire aujourd'hui")}</div>`;
+  }
+  function renderChallRecap() {
+    const rc = L.challengeRecap(state, Date.now());
+    $("challRecap").innerHTML = rc.length ? `<details class="card chall-recap"><summary>${t("📋 Récap de la semaine")}</summary>${rc.map((r) => `<div class="recap-row"><span>${esc(r.emoji)} ${esc(r.name)}</span><b>${r.relapses ? t("{n} rechute(s)", { n: r.relapses }) : t("sans faute ✓")}${r.milestones.length ? " · 🏆 " + r.milestones.map(mLabel).join(", ") : ""}</b></div>`).join("")}</details>` : "";
+  }
   function renderChallenges() {
+    renderChallRecap();
     const now = Date.now(), list = state.challenges;
     const infos = list.map((c) => L.challengeInfo(c, now));
     const sm = $("challSummary");
@@ -310,14 +322,19 @@
           <div class="chall-main">
             <div class="chall-name"><b>${esc(c.name)}</b>${i.isRecord ? `<span class="chall-rec">${t("🏆 Record !")}</span>` : ""}</div>
             <div class="chall-time" role="timer" data-cstart="${c.start}">${chTime(i.elapsed)}</div>
-            <div class="ch-next hint">${i.next ? `${t("Prochain palier : {n} {days}", { n: i.next, days: tn(i.next, "jour", "jours") })} · <span class="ch-left" data-next="${c.start + i.next * DAYMS}">${t("encore {d}", { d: chDur(left) })}</span>` : t("🏆 Tous les paliers sont atteints !")}</div>
+            ${i.paused ? `<div class="chall-paused">${t("⏸ En pause")}</div>` : ""}${goalChip(c)}<div class="ch-next hint">${i.paused ? "" : i.next ? `${t("Prochain palier : {n} {days}", { n: i.next, days: tn(i.next, "jour", "jours") })} · <span class="ch-left" data-next="${c.start + i.next * DAYMS}">${t("encore {d}", { d: chDur(left) })}</span>` : t("🏆 Tous les paliers sont atteints !")}</div>
           </div>
         </div>
         <ul class="chall-dots" aria-label="${esc(t("Paliers"))}">${dots}</ul>
         <div class="chall-stats"><span>${t("Meilleur temps")} : <b>${chDur(i.best)}</b></span><span>${t("Rechutes")} : <b>${i.resets}</b></span></div>
         <div class="chall-actions">
           <button type="button" class="btn btn-secondary" data-chall="relapse">${t("J'ai craqué")}</button>
+          <div class="chall-row2">
+            <button type="button" class="btn btn-secondary" data-chall="${i.paused ? "resume" : "pause"}">${i.paused ? t("▶ Reprendre") : t("⏸ Pause")}</button>
+            <button type="button" class="btn btn-secondary" data-chall="share" aria-label="${esc(t("Partager {name}", { name: c.name }))}">📤 ${t("Partager")}</button>
+          </div>
           <details class="chall-more"><summary>${t("Modifier")}</summary>
+            <label class="fast-custom"><span>${t("Lié à un objectif")}</span><select data-chall-goal><option value="">${t("Aucun")}</option>${state.goals.map((g) => `<option value="${esc(g.id)}" ${g.id === c.goalId ? "selected" : ""}>${esc(g.emoji)} ${esc(g.name)}</option>`).join("")}</select></label>
             <label class="fast-custom"><span>${t("Commencé le")}</span><input type="datetime-local" data-chall-start value="${localInput(c.start)}" max="${localInput(now)}"></label>
             <button type="button" class="btn btn-ghost btn-block" data-chall="del">${t("Supprimer ce défi")}</button>
           </details>
@@ -349,7 +366,7 @@
       const i = L.challengeInfo(c, now);
       el.querySelector(".chall-time").textContent = chTime(i.elapsed);
       const left = el.querySelector(".ch-left");
-      if (left) left.textContent = t("encore {d}", { d: chDur(challLeft(c, i, now)) });
+      if (left && !i.paused) left.textContent = t("encore {d}", { d: chDur(challLeft(c, i, now)) });
       const bar = el.querySelector(".cr-bar");
       if (bar) bar.style.strokeDashoffset = String(RING_C * (1 - i.pct));
       if (i.reached.length > Number(el.dataset.r)) {
@@ -385,12 +402,21 @@
       const held = L.relapseChallenge(state, c.id, Date.now());
       save(); renderChallenges();
       toast(t("💪 Tu avais tenu {d}. Nouveau départ !", { d: chDur(held) }));
+    } else if (b.dataset.chall === "pause") {
+      L.pauseChallenge(state, c.id, Date.now()); save(); renderChallenges(); toast(t("⏸ Défi mis en pause"));
+    } else if (b.dataset.chall === "resume") {
+      L.resumeChallenge(state, c.id, Date.now()); save(); renderChallenges(); toast(t("▶ Défi repris"));
+    } else if (b.dataset.chall === "share") {
+      shareChallenge(c);
     } else if (b.dataset.chall === "del") {
       if (!confirm(t("Supprimer ce défi ? Son chrono et son record seront perdus."))) return;
       L.removeChallenge(state, c.id); save(); renderChallenges();
     }
   });
   $("challList").addEventListener("change", (e) => {
+    if (e.target.matches("[data-chall-goal]")) {
+      L.setChallengeGoal(state, e.target.closest(".chall").dataset.id, e.target.value); save(); renderChallenges(); return;
+    }
     if (!e.target.matches("[data-chall-start]")) return;
     const card = e.target.closest(".chall");
     const ms = new Date(e.target.value).getTime();
@@ -428,6 +454,48 @@
       return `<div class="wk-col"><i class="${v >= goal ? "ok" : ""}" style="height:${Math.max(v ? 6 : 0, pct)}%" title="${esc(v ? fmtV(v) : "–")}"></i><span aria-hidden="true">${letters[i]}</span></div>`;
     }).join("");
   }
+  /* Mesures (cm, ou pouces si l'unité de poids est en lb) */
+  const mUnit = () => (bunit() === "lb" ? "in" : "cm");
+  const mTxt = (cm) => `${num1(L.cmToUnit(cm, bunit()))} ${mUnit()}`;
+  const mName = (id) => t(L.MEASURES.find((m) => m.id === id).name);
+  function measureChartSvg(series) {
+    if (series.length < 2) return "";
+    const W = 320, H = 110, P = 14, vals = series.map((p) => L.cmToUnit(p.cm, bunit()));
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+    const t0 = L.parseKey(series[0].key).getTime(), t1 = L.parseKey(series[series.length - 1].key).getTime();
+    const x = (k) => P + ((L.parseKey(k).getTime() - t0) / Math.max(1, t1 - t0)) * (W - 2 * P);
+    const y = (v) => H - P - ((v - lo) / (hi - lo)) * (H - 2 * P);
+    const pts = series.map((p, i) => `${x(p.key).toFixed(1)},${y(vals[i]).toFixed(1)}`).join(" ");
+    const dots = series.map((p, i) => `<circle cx="${x(p.key).toFixed(1)}" cy="${y(vals[i]).toFixed(1)}" r="3"/>`).join("");
+    return `<svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("Courbe : de {a} à {b}", { a: mTxt(series[0].cm), b: mTxt(series[series.length - 1].cm) }))}"><polyline points="${pts}"/>${dots}</svg>`;
+  }
+  function renderMeasures() {
+    const sel = $("mType"), cur = sel.value || L.MEASURES[0].id;
+    sel.innerHTML = L.MEASURES.map((m) => `<option value="${m.id}">${esc(t(m.name))}</option>`).join("");
+    sel.value = cur;
+    $("mUnitLabel").textContent = t("Valeur ({u})", { u: mUnit() });
+    const info = L.measureInfo(state, cur, today);
+    let sum = !info.last ? `<p class="hint">${t("Aucun relevé pour l'instant.")}</p>`
+      : `<div class="w-big">${mTxt(info.last.cm)}</div><div class="hint">${t("Dernier relevé : {d}", { d: new Date(L.parseKey(info.last.key)).toLocaleDateString(I.locale, { day: "numeric", month: "short" }) })}</div>`;
+    if (info.last && info.count > 1) sum += `<div class="recap-row"><span>${t("Depuis le départ")}</span><b>${signed(L.cmToUnit(info.change, bunit()))} ${mUnit()}</b></div>`;
+    $("measureSummary").innerHTML = sum;
+    $("measureChart").innerHTML = measureChartSvg(L.measureSeries(state, cur, today, 180));
+    const m = state.body.measures[cur] || {};
+    $("measureList").innerHTML = Object.keys(m).sort().reverse().slice(0, 5).map((k) => `<div class="fast-row"><span>${esc(new Date(L.parseKey(k)).toLocaleDateString(I.locale, { weekday: "short", day: "numeric", month: "short" }))}</span><b>${mTxt(m[k])} <button type="button" class="btn btn-ghost small" data-mdel="${k}" aria-label="${esc(t("Supprimer le relevé du {d}", { d: k }))}">✕</button></b></div>`).join("");
+  }
+  $("mType").addEventListener("change", renderMeasures);
+  $("mSave").addEventListener("click", () => {
+    const v = Number($("mValue").value);
+    if (!L.setMeasure(state, $("mType").value, today, L.unitToCm(v, bunit()))) { toast(t("Valeur non valide")); return; }
+    $("mValue").value = ""; save(); renderMeasures(); toast(t("Mesure enregistrée"));
+  });
+  $("measureList").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mdel]");
+    if (!b) return;
+    L.setMeasure(state, $("mType").value, b.dataset.mdel, null); save(); renderMeasures();
+  });
+
   function renderBody() {
     const b = state.body, info = L.weightInfo(state, today), wk = L.bodyWeek(state, today);
     // Poids
@@ -468,6 +536,7 @@
     if (document.activeElement !== $("sleepGoal")) $("sleepGoal").value = b.goal.sleepMin / 60;
     $("sleepSummary").innerHTML = wk.sleepAvg ? `<div class="recap-row"><span>${t("Moyenne sur 7 jours")}</span><b>${hTxt(wk.sleepAvg)}</b></div>` : "";
     $("sleepWeek").innerHTML = weekBars(wk.days, "sleep", b.goal.sleepMin, hTxt);
+    renderMeasures();
   }
   const bodyChanged = () => { save(); renderBody(); };
   $("wSave").addEventListener("click", () => {
@@ -503,16 +572,81 @@
   $("sleepGoal").addEventListener("change", (e) => { L.setBodyGoals(state, { sleepMin: Number(e.target.value) * 60 }); bodyChanged(); e.target.value = state.body.goal.sleepMin / 60; });
 
   /* ---------- Rendu ---------- */
+  const TAB_ICONS = { today: ["🏠", "Aujourd'hui"], calendar: ["📅", "Calendrier"], stats: ["📈", "Stats"], fasting: ["⏳", "Jeûne"], body: ["🧍", "Corps"], badges: ["🏅", "Succès"] };
+  /** Onglets visibles dans l'ordre choisi (le DOM suit l'ordre pour le clavier et les lecteurs d'écran). */
+  function applyTabs() {
+    const nav = document.querySelector(".nav"), vis = L.visibleTabs(state.settings);
+    vis.forEach((id) => nav.appendChild(nav.querySelector(`[data-tab="${id}"]`)));
+    nav.querySelectorAll("button[data-tab]").forEach((b) => { b.hidden = !vis.includes(b.dataset.tab); });
+    nav.classList.toggle("six", vis.length >= 6);
+    nav.classList.toggle("few", vis.length <= 3);
+    if (!vis.includes(tab)) showTab("today");
+  }
+  function renderTabsList() {
+    const s = state.settings, o = s.tabs.order;
+    $("tabsList").innerHTML = o.map((id, i) => {
+      const on = id === "body" ? s.bodyTab : !s.tabs.hidden.includes(id);
+      const name = t(TAB_ICONS[id][1]);
+      return `<div class="tab-row"><label class="check"><input type="checkbox" data-tabshow="${id}" ${on ? "checked" : ""}><span>${TAB_ICONS[id][0]} ${esc(name)}</span></label>
+        <span class="reorder"><button type="button" class="btn btn-ghost small" data-tabmove="${id}" data-dir="-1" aria-label="${esc(t("Monter {name}", { name }))}" ${i === 0 ? "disabled" : ""}>▲</button><button type="button" class="btn btn-ghost small" data-tabmove="${id}" data-dir="1" aria-label="${esc(t("Descendre {name}", { name }))}" ${i === o.length - 1 ? "disabled" : ""}>▼</button></span></div>`;
+    }).join("");
+  }
+  $("tabsList").addEventListener("change", (e) => {
+    const id = e.target.dataset.tabshow;
+    if (!id) return;
+    L.setTabVisible(state.settings, id, e.target.checked);
+    $("bodyOn").checked = !!state.settings.bodyTab;
+    save(); render(); renderTabsList();
+  });
+  $("tabsList").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tabmove]");
+    if (!b) return;
+    L.moveTab(state.settings, b.dataset.tabmove, Number(b.dataset.dir));
+    save(); render(); renderTabsList();
+    const nb = $("tabsList").querySelector(`[data-tabmove="${b.dataset.tabmove}"][data-dir="${b.dataset.dir}"]:not([disabled])`) || $("tabsList").querySelector(`[data-tabmove="${b.dataset.tabmove}"]:not([disabled])`);
+    if (nb) nb.focus();
+  });
+  $("summaryOn").addEventListener("change", (e) => { state.settings.summary = e.target.checked; save(); renderSummary(); });
+
+  /* Résumé du jour (écran d'accueil) */
+  function renderSummary() {
+    const box = $("summary"), s = state.settings, tiles = [];
+    const go = (tabId, ic, title, val, sub, extra) => tiles.push(`<button type="button" class="sum-tile${extra ? " " + extra : ""}" data-goto="${tabId}"><span class="sum-ic" aria-hidden="true">${ic}</span><span class="sum-t">${esc(title)}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ""}</button>`);
+    if (s.bodyTab) {
+      const b = state.body, w = b.water[today] || 0, sl = b.sleep[today] || 0, info = L.weightInfo(state, today);
+      go("body", "💧", t("Eau"), `${(w / 1000).toLocaleString(I.locale, { maximumFractionDigits: 2 })} L`, t("sur {n} L", { n: (b.goal.waterMl / 1000).toLocaleString(I.locale, { maximumFractionDigits: 2 }) }), w >= b.goal.waterMl ? "ok" : "");
+      go("body", "😴", t("Sommeil"), sl ? hTxt(sl) : "–", t("objectif {h}", { h: hTxt(b.goal.sleepMin) }), sl >= b.goal.sleepMin ? "ok" : "");
+      if (info.last) go("body", "⚖️", t("Poids"), wTxt(info.last.kg), info.goal && !info.reached ? t("encore {x}", { x: `${num1(Math.abs(L.kgToUnit(info.remaining, bunit())))} ${bunit()}` }) : "", info.reached ? "ok" : "");
+    }
+    const f = state.fasting.current;
+    if (f) {
+      const fi = L.fastInfo(state, Date.now()), em = Math.floor(fi.elapsed / 60000);
+      go("fasting", "⏳", t("Jeûne"), `${Math.floor(em / 60)} h ${pad2(em % 60)}`, t("sur {n} h", { n: f.hours }), fi.reached ? "ok" : "");
+    }
+    if (state.challenges.length) {
+      const infos = state.challenges.map((c) => L.challengeInfo(c, Date.now()));
+      const best = Math.max(...infos.map((i) => i.elapsed));
+      go("fasting", "🚫", t("Défis"), `${state.challenges.length}`, `⏱ ${chDur(best)}`, "chall-tile");
+    }
+    box.hidden = !(s.summary && viewKey === today && tiles.length);
+    box.innerHTML = box.hidden ? "" : `<div class="sum-grid" role="group" aria-label="${esc(t("Résumé du jour"))}">${tiles.join("")}</div>`;
+  }
+  $("summary").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-goto]");
+    if (!b) return;
+    showTab(b.dataset.goto);
+    if (b.dataset.goto === "fasting") setFastMode(b.classList.contains("chall-tile") ? "chall" : "fast");
+  });
+
   function render() {
     sim = L.simulate(state, today);
     applyTheme();
-    $("navBody").hidden = !state.settings.bodyTab;
-    document.querySelector(".nav").classList.toggle("six", !!state.settings.bodyTab);
-    if (!state.settings.bodyTab && tab === "body") showTab("today");
+    applyTabs();
     if (tab === "body") renderBody();
     renderHeader();
     renderBanner();
     renderToday();
+    renderSummary();
     renderCalendar();
     renderStatsTab();
     renderBadges();
@@ -732,7 +866,31 @@
       <text x="6" y="${H - 3}">${t("il y a {n} sem.", { n: n - 1 })}</text><text x="${W - 6}" y="${H - 3}" text-anchor="end">${t("cette semaine")}</text></svg>`;
   }
 
+  function heatSvg(cols, goal, fmtV) {
+    const C = 14, G = 3, W = cols.length * (C + G), H = 7 * (C + G);
+    const cells = cols.map((col, x) => col.map((c, y) => c.future ? "" : `<rect class="hm l${c.level}" x="${x * (C + G)}" y="${y * (C + G)}" width="${C}" height="${C}" rx="3"><title>${esc(c.key)} : ${esc(c.value ? fmtV(c.value) : "–")}</title></rect>`).join("")).join("");
+    return `<svg class="heat" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("Carte de chaleur sur {n} semaines", { n: cols.length }))}">${cells}</svg>`;
+  }
+  function renderBodyHabits() {
+    const box = $("bodyHabits");
+    if (!state.settings.bodyTab) { box.innerHTML = ""; return; }
+    const b = state.body, W = 12;
+    const hasW = Object.keys(b.water).length > 0, hasS = Object.keys(b.sleep).length > 0;
+    if (!hasW && !hasS) { box.innerHTML = ""; return; }
+    let html = `<h3 class="sub-title">${t("💧 Eau et 😴 sommeil")}</h3>`;
+    const legend = `<div class="heat-legend" aria-hidden="true"><span>${t("moins")}</span><i class="hm l0"></i><i class="hm l1"></i><i class="hm l2"></i><i class="hm l3"></i><i class="hm l4"></i><span>${t("plus")}</span></div>`;
+    if (hasW) html += `<div class="card"><b>💧 ${t("Eau")}</b>${heatSvg(L.heatmap(state, today, "water", W), b.goal.waterMl, (v) => `${v} ml`)}</div>`;
+    if (hasS) html += `<div class="card"><b>😴 ${t("Sommeil")}</b>${heatSvg(L.heatmap(state, today, "sleep", W), b.goal.sleepMin, hTxt)}</div>`;
+    html += legend;
+    const cs = L.correlation(state, today, "sleep", 60), cw = L.correlation(state, today, "water", 60);
+    const line = (c, key) => c ? `<div class="card corr"><p>${key === "sleep"
+      ? t("😴 Les jours où tu dors au moins {h}, tu valides ta journée {a} % du temps, contre {b} % sinon.", { h: hTxt(c.threshold), a: c.hi.rate, b: c.lo.rate })
+      : t("💧 Les jours où tu atteins ton objectif d'eau, tu valides ta journée {a} % du temps, contre {b} % sinon.", { a: c.hi.rate, b: c.lo.rate })}</p><small class="hint">${t("Sur {n} jours renseignés : simple tendance, pas une preuve.", { n: c.hi.n + c.lo.n })}</small></div>` : "";
+    html += line(cs, "sleep") + line(cw, "water");
+    box.innerHTML = html;
+  }
   function renderStatsTab() {
+    renderBodyHabits();
     $("statsBig").innerHTML =
       `<div class="stat"><b>${sim.streak}</b><span>${t("série en cours 🔥")}</span></div>` +
       `<div class="stat"><b>${sim.best}</b><span>${t("record 🏆")}</span></div>` +
@@ -807,6 +965,8 @@
     });
     if (name === "fasting") renderFasting();
     if (name === "body") renderBody();
+    if (name === "today") renderSummary();
+    if (name === "stats") renderBodyHabits();
     scrollTo(0, 0);
   }
   document.querySelector(".nav").addEventListener("click", (e) => {
@@ -1242,6 +1402,14 @@
       return `<option value="${f.id}" ${ok ? "" : "disabled"}>${ok ? "" : "🔒 "}${esc(t(f.name))}${ok ? "" : " · " + esc(t("{n} jours de suite", { n: f.days }))}</option>`;
     }).join("");
     $("flameSel").value = L.activeFlame(state, sim.best);
+    $("summaryOn").checked = state.settings.summary !== false;
+    renderTabsList();
+    const rr = state.settings.reminders;
+    $("remWaterOn").checked = rr.water.enabled; $("remWaterFrom").value = rr.water.from; $("remWaterTo").value = rr.water.to; $("remWaterEvery").value = rr.water.everyH;
+    $("remWeighOn").checked = rr.weigh.enabled; $("remWeighTime").value = rr.weigh.time;
+    $("remWeighDay").innerHTML = DAY_NAMES().map((n, i) => `<option value="${i}">${esc(n)}</option>`).join(""); $("remWeighDay").value = String(rr.weigh.day);
+    $("remBedOn").checked = rr.bed.enabled; $("remBedTime").value = rr.bed.time;
+    $("remWaterRow").hidden = !rr.water.enabled; $("remWeighRow").hidden = !rr.weigh.enabled; $("remBedRow").hidden = !rr.bed.enabled;
     $("soundsOn").checked = state.settings.sounds;
     $("vibrationOn").checked = state.settings.vibration !== false;
     $("bodyOn").checked = !!state.settings.bodyTab;
@@ -1446,32 +1614,50 @@
     else { L.snoozeExport(state, today, 7); save(); render(); toast(t("On t'en reparle dans 7 jours.")); }
   });
 
-  /* ----- Partage de la série (image) ----- */
-  $("shareBtn").addEventListener("click", async () => {
-    const n = sim.streak, xp = L.xpInfo(state, today);
+  /* ----- Partage en image (série ou défi) ----- */
+  async function shareCanvas(c, filename, text) {
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    const file = new File([blob], filename, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text }); return; }
+      catch (err) { if (err.name === "AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    URL.revokeObjectURL(a.href);
+    toast(t("Image enregistrée 📸"));
+  }
+  function posterCanvas(c1, c2) {
     const c = document.createElement("canvas");
     c.width = 1080; c.height = 1350;
     const ctx = c.getContext("2d");
     const grad = ctx.createLinearGradient(0, 0, 0, 1350);
-    grad.addColorStop(0, "#58cc02"); grad.addColorStop(1, "#2a8000");
+    grad.addColorStop(0, c1); grad.addColorStop(1, c2);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 1080, 1350);
     ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+    return [c, ctx];
+  }
+  $("shareBtn").addEventListener("click", () => {
+    const n = sim.streak, xp = L.xpInfo(state, today);
+    const [c, ctx] = posterCanvas("#58cc02", "#2a8000");
     ctx.font = "340px sans-serif"; ctx.fillText("🔥", 540, 470);
     ctx.font = "bold 320px sans-serif"; ctx.fillText(String(n), 540, 800);
     ctx.font = "bold 72px sans-serif"; ctx.fillText(tn(n, "jour de suite", "jours de suite"), 540, 910);
     ctx.font = "52px sans-serif"; ctx.fillText(t("Niveau {n} · record {best} {days}", { n: xp.level, best: sim.best, days: tn(sim.best, "jour", "jours") }), 540, 1040);
     ctx.font = "bold 56px sans-serif"; ctx.fillText("FlammeSport", 540, 1250);
-    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
-    const file = new File([blob], "ma-serie-flammesport.png", { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], text: t("🔥 {n} {days} de suite sur FlammeSport !", { n, days: tn(n, "jour", "jours") }) }); return; }
-      catch (err) { if (err.name === "AbortError") return; }
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "ma-serie-flammesport.png"; a.click();
-    URL.revokeObjectURL(a.href);
-    toast(t("Image enregistrée 📸"));
+    return shareCanvas(c, "ma-serie-flammesport.png", t("🔥 {n} {days} de suite sur FlammeSport !", { n, days: tn(n, "jour", "jours") }));
   });
+  function shareChallenge(ch) {
+    const i = L.challengeInfo(ch, Date.now()), days = Math.floor(i.elapsed / DAYMS), best = Math.floor(i.best / DAYMS);
+    const [c, ctx] = posterCanvas("#1cb0f6", "#0a4f7a");
+    ctx.font = "300px sans-serif"; ctx.fillText(ch.emoji, 540, 430);
+    ctx.font = "bold 64px sans-serif"; ctx.fillText(ch.name, 540, 560, 960);
+    ctx.font = "bold 300px sans-serif"; ctx.fillText(String(days), 540, 860);
+    ctx.font = "bold 72px sans-serif"; ctx.fillText(tn(days, "jour", "jours"), 540, 960);
+    ctx.font = "52px sans-serif"; ctx.fillText(t("Meilleur temps") + " : " + chDur(i.best), 540, 1080);
+    ctx.font = "bold 56px sans-serif"; ctx.fillText("FlammeSport", 540, 1250);
+    return shareCanvas(c, "defi-flammesport.png", t("🚫 {name} : {n} {days} sur FlammeSport !", { name: ch.name, n: days, days: tn(days, "jour", "jours") }));
+  }
 
   $("importFile").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -1504,8 +1690,44 @@
     r.enabled = e.target.checked;
     save();
   });
+  const DAY_NAMES = () => { const base = new Date(2024, 0, 1); return [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(base.getFullYear(), 0, 1 + i).toLocaleDateString(I.locale, { weekday: "long" })); };
+  [["water", "remWaterOn", "remWaterRow"], ["weigh", "remWeighOn", "remWeighRow"], ["bed", "remBedOn", "remBedRow"]].forEach(([kind, onId, rowId]) => {
+    $(onId).addEventListener("change", async (e) => {
+      if (e.target.checked && !(await askNotifications())) { e.target.checked = false; return; }
+      state.settings.reminders[kind].enabled = e.target.checked;
+      $(rowId).hidden = !e.target.checked;
+      save();
+    });
+  });
+  const remSet = (kind, key, el, conv) => $(el).addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    state.settings.reminders[kind][key] = conv ? conv(e.target.value) : e.target.value;
+    if (kind === "water") state.settings.reminders.water.last = 0;
+    state.settings.reminders = L.sanitizeState({ goals: [], logs: {}, settings: { reminders: state.settings.reminders } }).settings.reminders;
+    save(); renderSettings();
+  });
+  remSet("water", "from", "remWaterFrom"); remSet("water", "to", "remWaterTo"); remSet("water", "everyH", "remWaterEvery", Number);
+  remSet("weigh", "day", "remWeighDay", Number); remSet("weigh", "time", "remWeighTime"); remSet("bed", "time", "remBedTime");
   $("remindTime").addEventListener("change", (e) => { if (e.target.value) { state.settings.reminder.time = e.target.value; save(); } });
 
+  const REM_TEXT = {
+    water: () => [t("💧 Pense à boire de l'eau"), t("Un verre maintenant, et ton objectif du jour se rapproche.")],
+    weigh: () => [t("⚖️ C'est le jour de la pesée"), t("Note ton poids de la semaine dans l'onglet Corps.")],
+    bed: () => [t("😴 C'est l'heure d'aller au lit"), t("Une bonne nuit aide à mieux récupérer.")],
+  };
+  async function maybeRemind() {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const due = L.dueReminders(state, new Date());
+    for (const kind of due) {
+      L.markReminder(state, kind, new Date()); save();
+      const [title, body] = REM_TEXT[kind]();
+      const opts = { body, icon: "icons/icon-192.png", tag: "flammesport-" + kind };
+      try {
+        const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+        if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+      } catch (e) { /* ignoré */ }
+    }
+  }
   async function maybeNotify() {
     const r = state.settings.reminder;
     if (!r.enabled || !("Notification" in window) || Notification.permission !== "granted") return;
@@ -1638,6 +1860,7 @@
       render();
     } else renderBanner();
     maybeNotify();
+    maybeRemind();
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
   setInterval(tick, 60 * 1000);

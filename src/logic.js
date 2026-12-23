@@ -581,7 +581,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, summary: true, tabs: cleanTabs(null), reminders: cleanReminders(null), reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -668,6 +668,9 @@
       sounds: !!rs.sounds,
       vibration: rs.vibration !== false,
       bodyTab: !!rs.bodyTab,
+      summary: rs.summary !== false,
+      tabs: cleanTabs(rs.tabs),
+      reminders: cleanReminders(rs.reminders),
       reminder: {
         enabled: !!r.enabled,
         time: /^\d{2}:\d{2}$/.test(r.time) ? r.time : "19:00",
@@ -684,12 +687,14 @@
 
   /* ---------- v6 : « comme hier », couleurs ---------- */
 
-  const ACCENTS = ["green", "blue", "purple", "pink"];
+  const ACCENTS = ["green", "blue", "purple", "pink", "teal", "red"];
 
   /** Flammes à débloquer avec le record de série (les seuils sont ceux de paliers existants). */
   const FLAMES = [
     { id: "classic", days: 0, name: "Flamme classique" },
+    { id: "rose", days: 3, name: "Flamme rose" },
     { id: "blue", days: 7, name: "Flamme bleue" },
+    { id: "gold", days: 14, name: "Flamme dorée" },
     { id: "violet", days: 30, name: "Flamme violette" },
     { id: "green", days: 100, name: "Flamme verte" },
   ];
@@ -903,6 +908,17 @@
     const m = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
     return (m(w) - m(b) + 1440) % 1440;
   }
+  function cleanMeasures(raw) {
+    const out = {};
+    for (const id of ["waist", "hips", "chest", "arm", "thigh"]) {
+      const src = raw && raw[id];
+      if (!src || typeof src !== "object") continue;
+      const m = {};
+      for (const [k, v] of Object.entries(src)) { const n = Number(v); if (cleanKey(k, null) && Number.isFinite(n) && n >= 5 && n <= 300) m[k] = Math.round(n * 10) / 10; }
+      if (Object.keys(m).length) out[id] = m;
+    }
+    return out;
+  }
   function cleanBody(raw) {
     const b = raw && typeof raw === "object" ? raw : {};
     const weights = {};
@@ -918,6 +934,7 @@
       water: cleanSeries(b.water, 20000, 50),
       sleep: cleanSeries(b.sleep, 1440, 5),
       sleepTimes: cleanSleepTimes(b.sleepTimes),
+      measures: cleanMeasures(b.measures),
       goal: { weight: cleanKg(g.weight), startKg: cleanKg(g.startKg), waterMl, sleepMin },
     };
   }
@@ -1044,7 +1061,7 @@
       if (!start || !name || out.length >= CHALLENGE_MAX) continue;
       const id = cleanText(c.id, 24) || "c" + start;
       if (out.some((x) => x.id === id)) continue;
-      out.push({ id, name, emoji: cleanEmoji(c.emoji), start, best: Math.max(0, Math.round(Number(c.best)) || 0), resets: Math.max(0, Math.min(9999, Math.round(Number(c.resets)) || 0)), since: cleanMs(c.since) || start });
+      out.push({ id, name, emoji: cleanEmoji(c.emoji), start, best: Math.max(0, Math.round(Number(c.best)) || 0), resets: Math.max(0, Math.min(9999, Math.round(Number(c.resets)) || 0)), since: cleanMs(c.since) || start, goalId: cleanText(c.goalId, 40) || null, pausedAt: cleanMs(c.pausedAt) || null, relapses: (Array.isArray(c.relapses) ? c.relapses : []).map(cleanMs).filter(Boolean).slice(-30) });
     }
     return out;
   }
@@ -1058,7 +1075,7 @@
     const start = Math.min(Math.round(startMs || nowMs), Math.round(nowMs));
     let id = "c" + Math.round(nowMs).toString(36), i = 0;
     while (list.some((c) => c.id === id)) id = "c" + Math.round(nowMs).toString(36) + "-" + ++i;
-    list.push({ id, name: n, emoji: cleanEmoji(emoji), start, best: 0, resets: 0, since: start });
+    list.push({ id, name: n, emoji: cleanEmoji(emoji), start, best: 0, resets: 0, since: start, goalId: null, pausedAt: null, relapses: [] });
     return id;
   }
   function removeChallenge(state, id) {
@@ -1077,24 +1094,191 @@
   function relapseChallenge(state, id, nowMs) {
     const c = challenges(state).find((x) => x.id === id);
     if (!c) return null;
-    const held = Math.max(0, Math.round(nowMs) - c.start);
+    const held = Math.max(0, (c.pausedAt || Math.round(nowMs)) - c.start);
     c.best = Math.max(c.best, held);
     c.resets++;
+    c.relapses.push(Math.round(nowMs));
+    if (c.relapses.length > 30) c.relapses.splice(0, c.relapses.length - 30);
     c.start = Math.round(nowMs);
+    c.pausedAt = null;
     return held;
   }
   /** Temps tenu, record, paliers atteints et progression vers le prochain palier. */
   function challengeInfo(c, nowMs) {
-    const elapsed = Math.max(0, nowMs - c.start);
+    const elapsed = Math.max(0, (c.pausedAt || nowMs) - c.start);
     const days = elapsed / DAY_MS;
     const reached = CHALLENGE_MILESTONES.filter((d) => days >= d);
     const next = CHALLENGE_MILESTONES.find((d) => days < d) || null;
     const prev = reached.length ? reached[reached.length - 1] : 0;
     return {
-      elapsed, best: Math.max(c.best, elapsed), resets: c.resets,
+      elapsed, paused: !!c.pausedAt, best: Math.max(c.best, elapsed), resets: c.resets,
       isRecord: c.resets > 0 && elapsed >= c.best && elapsed > 0,
       reached, next, pct: next ? (days - prev) / (next - prev) : 1,
     };
+  }
+
+  /* ---------- v16 : onglets, rappels, mesures, habitudes, défis ---------- */
+  const TAB_IDS = ["calendar", "stats", "fasting", "body", "badges"];
+  function cleanTabs(raw) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const order = [];
+    for (const id of Array.isArray(r.order) ? r.order : []) if (TAB_IDS.includes(id) && !order.includes(id)) order.push(id);
+    for (const id of TAB_IDS) if (!order.includes(id)) order.push(id);
+    const hidden = (Array.isArray(r.hidden) ? r.hidden : []).filter((id, i, a) => TAB_IDS.includes(id) && id !== "body" && a.indexOf(id) === i);
+    return { order, hidden };
+  }
+  /** Onglets affichés, dans l'ordre choisi (« Aujourd'hui » est toujours en premier ; « Corps » suit son propre réglage). */
+  function visibleTabs(settings) {
+    const t = settings.tabs || cleanTabs(null);
+    return ["today"].concat(t.order.filter((id) => (id === "body" ? settings.bodyTab : !t.hidden.includes(id))));
+  }
+  function moveTab(settings, id, dir) {
+    const o = settings.tabs.order, i = o.indexOf(id), j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= o.length) return false;
+    [o[i], o[j]] = [o[j], o[i]];
+    return true;
+  }
+  function setTabVisible(settings, id, visible) {
+    if (!TAB_IDS.includes(id)) return false;
+    if (id === "body") { settings.bodyTab = !!visible; return true; }
+    const h = settings.tabs.hidden.filter((x) => x !== id);
+    if (!visible) h.push(id);
+    settings.tabs.hidden = h;
+    return true;
+  }
+
+  const cleanHHMM = (v, d) => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : d);
+  function cleanReminders(raw) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const w = r.water || {}, g = r.weigh || {}, b = r.bed || {};
+    const from = cleanHHMM(w.from, "09:00"), to = cleanHHMM(w.to, "20:00");
+    return {
+      water: { enabled: !!w.enabled, from: from < to ? from : "09:00", to: from < to ? to : "20:00", everyH: Math.min(6, Math.max(1, Math.round(Number(w.everyH)) || 2)), last: cleanMs(w.last) || 0 },
+      weigh: { enabled: !!g.enabled, day: Number.isInteger(g.day) && g.day >= 0 && g.day <= 6 ? g.day : 0, time: cleanHHMM(g.time, "08:00"), lastKey: cleanKey(g.lastKey, "") || "" },
+      bed: { enabled: !!b.enabled, time: cleanHHMM(b.time, "22:30"), lastKey: cleanKey(b.lastKey, "") || "" },
+    };
+  }
+  /**
+   * Rappels à envoyer maintenant (liste de « water » | « weigh » | « bed »).
+   *  - eau : dans la plage horaire, toutes les N heures, tant que l'objectif du jour n'est pas atteint
+   *  - pesée : le jour choisi, à partir de l'heure choisie, si aucun poids n'est noté aujourd'hui
+   *  - coucher : chaque soir à l'heure choisie
+   */
+  function dueReminders(state, now) {
+    const rs = state.settings.reminders, key = dateKey(now), b = body(state);
+    const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    const out = [];
+    const w = rs.water;
+    if (w.enabled && hhmm >= w.from && hhmm <= w.to && (b.water[key] || 0) < b.goal.waterMl && now.getTime() - w.last >= w.everyH * 3600000) out.push("water");
+    const g = rs.weigh;
+    if (g.enabled && (now.getDay() + 6) % 7 === g.day && hhmm >= g.time && g.lastKey !== key && !b.weights[key]) out.push("weigh");
+    if (rs.bed.enabled && hhmm >= rs.bed.time && rs.bed.lastKey !== key) out.push("bed");
+    return out;
+  }
+  function markReminder(state, kind, now) {
+    const r = state.settings.reminders[kind];
+    if (!r) return;
+    if (kind === "water") r.last = now.getTime(); else r.lastKey = dateKey(now);
+  }
+
+  /* Mesures du corps (cm ; pouces si l'unité de poids est en lb) */
+  const MEASURES = [
+    { id: "waist", name: "Tour de taille" }, { id: "hips", name: "Tour de hanches" }, { id: "chest", name: "Tour de poitrine" },
+    { id: "arm", name: "Tour de bras" }, { id: "thigh", name: "Tour de cuisse" },
+  ];
+  const cmToUnit = (cm, unit) => (unit === "lb" ? cm / 2.54 : cm);
+  const unitToCm = (v, unit) => (unit === "lb" ? Number(v) * 2.54 : Number(v));
+  const cleanCm = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 5 && n <= 300 ? round1(n) : null; };
+  function setMeasure(state, id, key, cm) {
+    if (!MEASURES.some((m) => m.id === id)) return false;
+    const b = body(state);
+    if (!b.measures[id]) b.measures[id] = {};
+    if (cm === null || cm === "" || cm === undefined) { delete b.measures[id][key]; return true; }
+    const v = cleanCm(cm);
+    if (!v || !cleanKey(key, null)) return false;
+    b.measures[id][key] = v;
+    return true;
+  }
+  function measureSeries(state, id, todayKey, days) {
+    const m = body(state).measures[id] || {}, from = addDays(todayKey, -(days - 1));
+    return Object.keys(m).filter((k) => k >= from && k <= todayKey).sort().map((k) => ({ key: k, cm: m[k] }));
+  }
+  function measureInfo(state, id, todayKey) {
+    const m = body(state).measures[id] || {};
+    const keys = Object.keys(m).sort();
+    const lastKey = keys.filter((k) => k <= todayKey).pop();
+    if (!lastKey) return { last: null, count: keys.length };
+    return { last: { key: lastKey, cm: m[lastKey] }, first: { key: keys[0], cm: m[keys[0]] }, change: round1(m[lastKey] - m[keys[0]]), count: keys.length };
+  }
+
+  /* Habitudes : carte de chaleur et comparaison de réussite */
+  /** `weeks` colonnes de 7 jours (lundi en premier) se terminant par la semaine en cours. level : 0 rien, 1 à 4 selon la part de l'objectif. */
+  function heatmap(state, todayKey, kind, weeks) {
+    const b = body(state), data = kind === "sleep" ? b.sleep : b.water, goal = kind === "sleep" ? b.goal.sleepMin : b.goal.waterMl;
+    const monday = addDays(todayKey, -((parseKey(todayKey).getDay() + 6) % 7));
+    const cols = [];
+    for (let w = weeks - 1; w >= 0; w--) {
+      const col = [];
+      for (let d = 0; d < 7; d++) {
+        const key = addDays(monday, -7 * w + d), v = data[key] || 0, p = v / goal;
+        col.push({ key, value: v, future: key > todayKey, level: !v ? 0 : p < 0.5 ? 1 : p < 0.8 ? 2 : p < 1 ? 3 : 4 });
+      }
+      cols.push(col);
+    }
+    return cols;
+  }
+  /**
+   * « Les jours où tu dors au moins X h, tu valides ta journée N % du temps contre M % sinon. »
+   * Sur les `days` derniers jours (aujourd'hui exclu), jours avec objectifs prévus et donnée renseignée ; null si l'échantillon est trop petit.
+   */
+  function correlation(state, todayKey, kind, days) {
+    const b = body(state), data = kind === "sleep" ? b.sleep : b.water;
+    const threshold = kind === "sleep" ? 420 : b.goal.waterMl;
+    const hi = { n: 0, done: 0 }, lo = { n: 0, done: 0 };
+    for (let i = 1; i <= days; i++) {
+      const key = addDays(todayKey, -i), v = data[key];
+      if (!v) continue;
+      const st = dayStatus(state, key);
+      if (st !== "done" && st !== "partial" && st !== "none") continue;
+      const g = v >= threshold ? hi : lo;
+      g.n++; if (st === "done") g.done++;
+    }
+    if (hi.n < 3 || lo.n < 3) return null;
+    return { threshold, hi: { n: hi.n, rate: Math.round((hi.done / hi.n) * 100) }, lo: { n: lo.n, rate: Math.round((lo.done / lo.n) * 100) } };
+  }
+
+  /* Défis : pause, lien avec un objectif, récapitulatif de la semaine */
+  function pauseChallenge(state, id, nowMs) {
+    const c = challenges(state).find((x) => x.id === id);
+    if (!c || c.pausedAt) return false;
+    c.pausedAt = Math.round(nowMs);
+    return true;
+  }
+  function resumeChallenge(state, id, nowMs) {
+    const c = challenges(state).find((x) => x.id === id);
+    if (!c || !c.pausedAt) return false;
+    c.start += Math.max(0, Math.round(nowMs) - c.pausedAt); // la pause n'est pas comptée
+    c.pausedAt = null;
+    return true;
+  }
+  function setChallengeGoal(state, id, goalId) {
+    const c = challenges(state).find((x) => x.id === id);
+    if (!c) return false;
+    c.goalId = goalId && state.goals.some((g) => g.id === goalId) ? goalId : null;
+    return true;
+  }
+  /** Récapitulatif des 7 derniers jours pour chaque défi. */
+  function challengeRecap(state, nowMs) {
+    return challenges(state).map((c) => {
+      const eff = c.pausedAt || nowMs, elapsed = Math.max(0, eff - c.start);
+      const weekAgo = nowMs - 7 * DAY_MS;
+      return {
+        id: c.id, name: c.name, emoji: c.emoji,
+        days: Math.min(7, Math.floor(elapsed / DAY_MS)),
+        relapses: c.relapses.filter((t) => t >= weekAgo).length,
+        milestones: CHALLENGE_MILESTONES.filter((m) => { const at = c.start + m * DAY_MS; return at > weekAgo && at <= eff; }),
+      };
+    });
   }
 
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
@@ -1186,6 +1370,7 @@
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
     bestDay, isRecord, records, moveGoal, habits, toCSV,
     kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setSleepTimes, sleepDuration, setBodyGoals, bodyWeek,
+    TAB_IDS, visibleTabs, moveTab, setTabVisible, dueReminders, markReminder, MEASURES, cmToUnit, unitToCm, setMeasure, measureSeries, measureInfo, heatmap, correlation, pauseChallenge, resumeChallenge, setChallengeGoal, challengeRecap,
     CHALLENGE_TEMPLATES, CHALLENGE_MAX, CHALLENGE_MILESTONES, addChallenge, removeChallenge, setChallengeStart, relapseChallenge, challengeInfo,
     FAST_PRESETS, FAST_MIN_H, FAST_MAX_H, startFast, setFastHours, setFastStart, stopFast, cancelFast, fastInfo, fastStats, yearGrid, yearSummary, backupDue, snoozeExport, markExported,
     WARMUP_SECONDS, buildSession, sessionTotals,

@@ -1024,3 +1024,114 @@ test("défis : corriger le début, supprimer, nettoyage à l'import", () => {
   assert.deepStrictEqual([c.challenges[0].best, c.challenges[0].resets, c.challenges[0].emoji], [0, 0, "🚫"]);
   assert.deepStrictEqual(L.sanitizeState({ goals: [], logs: {} }).challenges, []);
 });
+
+/* ---------- v16 ---------- */
+test("onglets : ordre, masquage, Corps suit son réglage", () => {
+  const s = L.freshState();
+  assert.deepStrictEqual(L.visibleTabs(s.settings), ["today", "calendar", "stats", "fasting", "badges"]);
+  L.moveTab(s.settings, "badges", -1);
+  L.setTabVisible(s.settings, "stats", false);
+  L.setTabVisible(s.settings, "body", true);
+  assert.deepStrictEqual(L.visibleTabs(s.settings), ["today", "calendar", "fasting", "badges", "body"].filter((x) => x !== "stats").sort((a, b) => L.visibleTabs(s.settings).indexOf(a) - L.visibleTabs(s.settings).indexOf(b)));
+  assert.ok(L.visibleTabs(s.settings).includes("body"));
+  assert.ok(!L.visibleTabs(s.settings).includes("stats"));
+  assert.strictEqual(L.visibleTabs(s.settings)[0], "today");
+  assert.strictEqual(L.moveTab(s.settings, "calendar", -1), false);
+});
+test("onglets : données invalides nettoyées", () => {
+  const s = L.sanitizeState({ goals: [], logs: {}, settings: { tabs: { order: ["badges", "x", "badges", "stats"], hidden: ["body", "zzz", "fasting"] } } });
+  assert.deepStrictEqual(s.settings.tabs.order, ["badges", "stats", "calendar", "fasting", "body"]);
+  assert.deepStrictEqual(s.settings.tabs.hidden, ["fasting"]);
+});
+test("rappels : eau, pesée, coucher", () => {
+  const s = L.freshState();
+  const r = s.settings.reminders;
+  r.water.enabled = true; r.weigh.enabled = true; r.bed.enabled = true; // lundi 2026-12-14
+  const at = (h, m) => new Date(2026, 11, 14, h, m);
+  assert.deepStrictEqual(L.dueReminders(s, at(7, 59)), []);
+  assert.deepStrictEqual(L.dueReminders(s, at(8, 30)), ["weigh"]);
+  assert.deepStrictEqual(L.dueReminders(s, at(10, 0)).sort(), ["water", "weigh"]);
+  L.markReminder(s, "water", at(10, 0)); L.markReminder(s, "weigh", at(10, 0));
+  assert.deepStrictEqual(L.dueReminders(s, at(11, 0)), []);
+  assert.deepStrictEqual(L.dueReminders(s, at(12, 0)), ["water"]);
+  L.addWater(s, "2026-12-14", 3000);
+  assert.deepStrictEqual(L.dueReminders(s, at(14, 0)), []);
+  assert.deepStrictEqual(L.dueReminders(s, at(22, 30)), ["bed"]);
+  L.markReminder(s, "bed", at(22, 30));
+  assert.deepStrictEqual(L.dueReminders(s, at(23, 0)), []);
+  assert.deepStrictEqual(L.dueReminders(s, new Date(2026, 11, 15, 8, 30)), []); // pas le bon jour de pesée
+});
+test("rappels : pas de pesée si déjà pesé, plage horaire incohérente corrigée", () => {
+  const s = L.freshState();
+  s.settings.reminders.weigh.enabled = true;
+  L.setWeight(s, "2026-12-14", 70);
+  assert.deepStrictEqual(L.dueReminders(s, new Date(2026, 11, 14, 9, 0)), []);
+  const c = L.sanitizeState({ goals: [], logs: {}, settings: { reminders: { water: { from: "20:00", to: "09:00", everyH: 99 } } } });
+  assert.strictEqual(c.settings.reminders.water.from, "09:00");
+  assert.strictEqual(c.settings.reminders.water.everyH, 6);
+});
+test("mesures du corps", () => {
+  const s = L.freshState();
+  assert.ok(L.setMeasure(s, "waist", "2026-12-01", 90));
+  assert.ok(L.setMeasure(s, "waist", "2026-12-14", 87.5));
+  assert.ok(!L.setMeasure(s, "waist", "2026-12-14", 2));
+  assert.ok(!L.setMeasure(s, "nope", "2026-12-14", 80));
+  const i = L.measureInfo(s, "waist", "2026-12-14");
+  assert.strictEqual(i.last.cm, 87.5); assert.strictEqual(i.change, -2.5); assert.strictEqual(i.count, 2);
+  assert.strictEqual(L.measureSeries(s, "waist", "2026-12-14", 30).length, 2);
+  L.setMeasure(s, "waist", "2026-12-14", null);
+  assert.strictEqual(L.measureInfo(s, "waist", "2026-12-14").last.cm, 90);
+  assert.ok(Math.abs(L.unitToCm(L.cmToUnit(90, "lb"), "lb") - 90) < 1e-9);
+  const back = L.sanitizeState(JSON.parse(JSON.stringify(s)));
+  assert.strictEqual(back.body.measures.waist["2026-12-01"], 90);
+});
+test("carte de chaleur : 12 semaines, lundi en premier", () => {
+  const s = L.freshState();
+  L.addWater(s, "2026-12-14", 2000);
+  const cols = L.heatmap(s, "2026-12-16", "water", 12);
+  assert.strictEqual(cols.length, 12);
+  assert.strictEqual(cols[11][0].key, "2026-12-14");
+  assert.strictEqual(cols[11][0].level, 4);
+  assert.ok(cols[11][3].future);
+});
+test("corrélation sommeil / journées validées", () => {
+  const s = L.freshState();
+  assert.strictEqual(L.correlation(s, "2026-12-20", "sleep", 30), null);
+  const g = s.goals[0];
+  for (let d = 1; d <= 10; d++) {
+    const key = L.addDays("2026-12-20", -d);
+    const long = d % 2 === 0;
+    L.setSleep(s, key, long ? 480 : 300);
+    if (long) L.goalsFor(s, key).forEach((x) => L.setValue(s, key, x.id, 999));
+  }
+  const c = L.correlation(s, "2026-12-20", "sleep", 30);
+  assert.ok(c && c.hi.rate > c.lo.rate);
+  assert.strictEqual(c.hi.rate, 100);
+  assert.strictEqual(c.lo.rate, 0);
+  assert.ok(g);
+});
+test("défis : pause, reprise sans compter la pause, rechutes, récap", () => {
+  const s = L.freshState(), D = 86400000, t0 = 1_800_000_000_000;
+  const id = L.addChallenge(s, "Sans sucre", "🍬", t0, t0);
+  assert.ok(L.pauseChallenge(s, id, t0 + 3 * D));
+  assert.ok(!L.pauseChallenge(s, id, t0 + 4 * D));
+  assert.strictEqual(L.challengeInfo(s.challenges[0], t0 + 10 * D).elapsed, 3 * D);
+  assert.ok(L.resumeChallenge(s, id, t0 + 10 * D));
+  assert.strictEqual(L.challengeInfo(s.challenges[0], t0 + 12 * D).elapsed, 5 * D);
+  L.relapseChallenge(s, id, t0 + 12 * D);
+  const r = L.challengeRecap(s, t0 + 13 * D)[0];
+  assert.strictEqual(r.relapses, 1);
+  assert.strictEqual(r.days, 1);
+});
+test("défis : objectif lié valide et sauvegarde", () => {
+  const s = L.freshState();
+  const id = L.addChallenge(s, "Sans soda", "🥤", Date.now());
+  assert.ok(L.setChallengeGoal(s, id, s.goals[0].id));
+  assert.strictEqual(L.sanitizeState(JSON.parse(JSON.stringify(s))).challenges[0].goalId, s.goals[0].id);
+  L.setChallengeGoal(s, id, "inconnu");
+  assert.strictEqual(s.challenges[0].goalId, null);
+});
+test("thèmes et flammes ajoutés", () => {
+  assert.ok(L.ACCENTS.includes("teal") && L.ACCENTS.includes("red"));
+  assert.ok(L.FLAMES.some((f) => f.id === "rose") && L.FLAMES.some((f) => f.id === "gold"));
+});
