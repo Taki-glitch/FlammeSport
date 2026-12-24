@@ -74,27 +74,27 @@ test("setValue à 0 nettoie les logs ; pas de valeur négative", () => {
 });
 
 /* ----- Boucliers ----- */
-test("bouclier : gagné après 7 jours, sauve la série d'un jour manqué", () => {
+test("bouclier : gagné après 4 jours, sauve la série d'un jour manqué", () => {
   const s = state([daily("a", 1)]);
-  doneOn(s, range("2026-12-01", 7)); // 1→7 déc : bouclier gagné
-  // 8 déc manqué, 9 déc validé
-  doneOn(s, ["2026-12-09"]);
-  const sim = L.simulate(s, "2026-12-09");
-  assert.strictEqual(sim.streak, 8);
-  assert.ok(sim.frozen.has("2026-12-08"));
+  doneOn(s, range("2026-12-01", 4)); // 1→4 déc : bouclier gagné
+  // 5 déc manqué, 6 déc validé
+  doneOn(s, ["2026-12-06"]);
+  const sim = L.simulate(s, "2026-12-06");
+  assert.strictEqual(sim.streak, 5); // le jour sauvé ne compte pas
+  assert.ok(sim.frozen.has("2026-12-05"));
   assert.strictEqual(sim.freezes, 0);
 });
 
 test("bouclier : épuisé, le jour manqué suivant casse la série", () => {
   const s = state([daily("a", 1)]);
-  doneOn(s, range("2026-12-01", 7));
-  doneOn(s, ["2026-12-10"]); // 8 et 9 manqués : 1 bouclier seulement
-  assert.strictEqual(L.currentStreak(s, "2026-12-10"), 1);
+  doneOn(s, range("2026-12-01", 4));
+  doneOn(s, ["2026-12-07"]); // 5 et 6 manqués : 1 bouclier seulement
+  assert.strictEqual(L.currentStreak(s, "2026-12-07"), 1);
 });
 
 test("bouclier : 2 maximum", () => {
   const s = state([daily("a", 1)]);
-  doneOn(s, range("2026-11-01", 21)); // 3 semaines -> 3 boucliers gagnés, plafonné à 2
+  doneOn(s, range("2026-11-01", 21)); // 5 boucliers gagnés, plafonné à 2
   assert.strictEqual(L.simulate(s, "2026-11-22").freezes, L.MAX_FREEZES);
 });
 
@@ -963,12 +963,12 @@ test("sommeil : horaires nettoyés à l'import", () => {
 test("simulate : jours restants avant le prochain bouclier", () => {
   const s = L.freshState();
   s.goals = [L.makeGoal({ id: "x", name: "X", unit: "rép.", target: 10, step: 5 }, "2026-01-01")];
-  assert.strictEqual(L.simulate(s, "2026-12-10").toNextShield, 7);
+  assert.strictEqual(L.simulate(s, "2026-12-10").toNextShield, 4);
   for (let d = 1; d <= 3; d++) L.setValue(s, "2026-12-0" + d, "x", 10);
-  assert.strictEqual(L.simulate(s, "2026-12-04").toNextShield, 4);
+  assert.strictEqual(L.simulate(s, "2026-12-04").toNextShield, 1);
   for (let d = 4; d <= 7; d++) L.setValue(s, "2026-12-0" + d, "x", 10);
   let r = L.simulate(s, "2026-12-08");
-  assert.deepStrictEqual([r.freezes, r.toNextShield], [1, 7]);
+  assert.deepStrictEqual([r.freezes, r.toNextShield], [1, 1]);
   for (let d = 8; d <= 14; d++) L.setValue(s, "2026-12-" + String(d).padStart(2, "0"), "x", 10);
   r = L.simulate(s, "2026-12-15");
   assert.deepStrictEqual([r.freezes, r.toNextShield], [2, null]); // maximum atteint

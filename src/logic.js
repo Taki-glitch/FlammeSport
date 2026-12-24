@@ -15,7 +15,7 @@
   const EPOCH = "0000-00-00"; // "depuis toujours"
   const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
   const MAX_FREEZES = 2; // boucliers de série conservables
-  const FREEZE_EVERY = 7; // 1 bouclier gagné tous les 7 jours de suite
+  const FREEZE_EVERY = 4; // 1 bouclier gagné tous les 4 jours de suite
   const STATE_VERSION = 2;
 
   /* ---------- Traduction ----------

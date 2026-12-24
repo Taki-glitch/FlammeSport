@@ -22,7 +22,7 @@ Le « Duolingo du sport » : chaque jour, des objectifs (pompes, tractions, cour
 - **Paliers** à 1, 3, 7, 14, 30, 60, 90, 180 et 365 jours, avec barre de progression et message à chaque palier atteint
 - Sauvegardés et exportés avec le reste ; sans effet sur la série d'exercices
 
-**Boucliers (v13)** : le badge ❄️ en haut est maintenant un bouton qui explique le système (1 bouclier tous les 7 jours validés de suite, 2 au maximum, utilisé automatiquement un jour manqué) et indique combien de jours il reste avant le prochain.
+**Boucliers (v13)** : le badge ❄️ en haut est maintenant un bouton qui explique le système (1 bouclier tous les 4 jours validés de suite, 2 au maximum, utilisé automatiquement un jour manqué) et indique combien de jours il reste avant le prochain.
 
 **Correctif v12.1** : champs date / heure de la page Corps (et du jeûne) corrigés pour iPhone — ils ne se chevauchent plus et gardent la même hauteur que les autres champs.
 
