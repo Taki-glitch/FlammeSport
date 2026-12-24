@@ -669,7 +669,7 @@
     $("shBar").hidden = full;
     $("shBar").firstElementChild.style.width = (full ? 100 : ((L.FREEZE_EVERY - sim.toNextShield) / L.FREEZE_EVERY) * 100) + "%";
     $("shNext").textContent = full ? t("Tu as le maximum de boucliers.")
-      : sim.streak === 0 ? t("Ta série est à 0 : valide tous tes objectifs 7 jours de suite pour gagner ton premier bouclier.")
+      : sim.streak === 0 ? t("Ta série est à 0 : valide tous tes objectifs 4 jours de suite pour gagner ton premier bouclier.")
       : t("Encore {n} {days} validés de suite pour gagner le prochain bouclier.", { n: sim.toNextShield, days: tn(sim.toNextShield, "jour", "jours") });
     $("shieldInfo").showModal();
   });
@@ -1762,7 +1762,7 @@
       $("obBody").innerHTML = `<p>${t("Le principe est simple : chaque jour, tu valides tes objectifs sportifs et tu gagnes une flamme.")}</p>
         <ul class="ob-list">
           <li>🔥 ${t("Une flamme par journée validée : ta série grandit jour après jour.")}</li>
-          <li>❄️ ${t("Un bouclier sauve ta série quand tu rates un jour (+1 tous les 7 jours de suite).")}</li>
+          <li>❄️ ${t("Un bouclier sauve ta série quand tu rates un jour (+1 tous les 4 jours de suite).")}</li>
           <li>😴 ${t("Tu choisis tes jours de repos, et tu peux mettre l'appli en pause.")}</li>
         </ul>`;
     } else if (ob.step === 1) {

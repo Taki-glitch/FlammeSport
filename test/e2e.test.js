@@ -980,19 +980,19 @@ test("boucliers : le badge ❄️ ouvre l'explication avec les jours restants", 
   assert.match(await page.locator("#shNext").innerText(), /série est à 0/);
   assert.match(await page.locator("#shCount").innerText(), /0 \/ 2/);
   await page.click("#shClose");
-  await seedOne(page, ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+  await seedOne(page, ["2026-12-11", "2026-12-12", "2026-12-13"]);
   await page.reload();
   await page.click("#shields");
-  assert.match(await page.locator("#shNext").innerText(), /Encore 3 jours/);
+  assert.match(await page.locator("#shNext").innerText(), /Encore 1 jour /);
   assert.deepStrictEqual(errors, []);
 });
 
-test("boucliers : 7 jours validés donnent un bouclier qui sauve un jour manqué", async (t) => {
+test("boucliers : 4 jours validés donnent un bouclier qui sauve un jour manqué", async (t) => {
   const { page, errors } = await open(t, { time: "2026-12-16T12:00:00" });
-  await seedOne(page, ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-15"]);
+  await seedOne(page, ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-15"]);
   await page.reload();
-  // le 14 est manqué mais sauvé par le bouclier gagné au 7ᵉ jour ; le 15 est validé
-  assert.strictEqual(await page.locator("#streakNum").innerText(), "8");
+  // le 14 est manqué mais sauvé par le bouclier gagné au 4ᵉ jour ; le 15 est validé
+  assert.strictEqual(await page.locator("#streakNum").innerText(), "5");
   assert.match(await page.locator("#shields").innerText(), /0\/2/);
   assert.deepStrictEqual(errors, []);
 });
