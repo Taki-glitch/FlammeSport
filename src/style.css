@@ -653,3 +653,17 @@ input[type="time"]::-webkit-datetime-edit { padding: 0; }
 .chall-row2 .btn { min-height: 48px; box-sizing: border-box; }
 .chall-recap summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 .chall-more select { width: 100%; min-height: 48px; -webkit-appearance: none; appearance: none; }
+
+/* ---------- v18 ---------- */
+.photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.photo-th { position: relative; padding: 0; border: 2px solid var(--line, #e5e5e5); border-radius: 12px; overflow: hidden; background: none; cursor: pointer; aspect-ratio: 3 / 4; }
+.photo-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-th span { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 4px; font-size: 11px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, .6); }
+.photo-th:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.photo-cmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.photo-cmp figure { margin: 0; }
+.photo-cmp img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; display: block; }
+.photo-cmp figcaption { font-size: 12px; text-align: center; color: var(--muted); margin-top: 2px; }
+#photoView img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; }
+.news-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; font-weight: 700; }
+.recap-share { float: right; }

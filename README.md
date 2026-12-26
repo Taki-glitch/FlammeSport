@@ -144,6 +144,12 @@ Incrémente `CACHE` dans `sw.js` à chaque version : c'est ce changement qui dé
 - **Synchronisation multi-appareils** : nécessite un compte et une base de données (Supabase, Firebase…). En attendant : export / import JSON.
 - Défis entre amis / classement, import Strava ou Apple Santé : nécessitent un serveur et des comptes.
 
+## Nouveautés v18
+
+- **Photos de progression** (onglet Corps) : ajout depuis l'appareil photo ou la galerie, réduites à 900 px, stockées uniquement sur l'appareil (IndexedDB, hors export et sauvegardes), comparaison avant / après, aperçu et suppression.
+- **Page Nouveautés** : bandeau affiché une fois après une mise à jour, et bouton dans les réglages.
+- **Récap de la semaine partageable** en image (Stats).
+
 ## Nouveautés v16
 
 - **Résumé du jour** sur l'écran d'accueil : eau, sommeil, poids, jeûne en cours et défis, en un coup d'œil (touche une tuile pour ouvrir l'onglet). Désactivable dans les réglages.

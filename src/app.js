@@ -571,6 +571,98 @@
   $("sleepClear").addEventListener("click", () => { L.setSleep(state, today, 0); sleepEditing = false; bodyChanged(); });
   $("sleepGoal").addEventListener("change", (e) => { L.setBodyGoals(state, { sleepMin: Number(e.target.value) * 60 }); bodyChanged(); e.target.value = state.body.goal.sleepMin / 60; });
 
+  /* ---------- Photos de progression (IndexedDB, uniquement sur l'appareil) ---------- */
+  const PhotoDB = (() => {
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open("flammesport-photos", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t0 = db.transaction("photos", mode), out = fn(t0.objectStore("photos"));
+        t0.oncomplete = () => res(out && out.result);
+        t0.onerror = t0.onabort = () => rej(t0.error);
+      });
+    };
+    return {
+      put: (p) => tx("readwrite", (s) => s.put(p)),
+      del: (id) => tx("readwrite", (s) => s.delete(id)),
+      all: () => tx("readonly", (s) => s.getAll()).then((l) => (l || []).sort((x, y) => (x.date + x.id < y.date + y.id ? -1 : 1))),
+    };
+  })();
+  /** Réduit la photo (900 px max, JPEG) pour ne pas saturer le stockage du téléphone. */
+  async function shrinkPhoto(file) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+  }
+  let photoUrls = [], photoList = [], photoOpen = null;
+  const photoDate = (d) => new Date(L.parseKey(d)).toLocaleDateString(I.locale, { day: "numeric", month: "short", year: "numeric" });
+  async function renderPhotos() {
+    let list = [];
+    try { list = await PhotoDB.all(); } catch (e) { $("photoGrid").innerHTML = `<p class="hint">${t("Les photos ne sont pas disponibles sur ce navigateur.")}</p>`; return; }
+    photoUrls.forEach((u) => URL.revokeObjectURL(u));
+    photoUrls = []; photoList = list;
+    const url = (p) => { const u = URL.createObjectURL(p.blob); photoUrls.push(u); return u; };
+    const ds = (p) => esc(photoDate(p.date));
+    $("photoGrid").innerHTML = list.slice().reverse().map((p) => `<button type="button" class="photo-th" data-pid="${esc(p.id)}" aria-label="${esc(t("Voir la photo du {d}", { d: photoDate(p.date) }))}"><img src="${url(p)}" alt="" loading="lazy"><span>${ds(p)}</span></button>`).join("");
+    if (list.length >= 2) {
+      const a = list[0], b = list[list.length - 1], days = L.daysBetween(a.date, b.date);
+      $("photoCompare").innerHTML = `<div class="photo-cmp" role="group" aria-label="${esc(t("Avant / après"))}"><figure><img src="${url(a)}" alt="${esc(t("Avant"))}"><figcaption>${t("Avant")} · ${ds(a)}</figcaption></figure><figure><img src="${url(b)}" alt="${esc(t("Après"))}"><figcaption>${t("Après")} · ${ds(b)}</figcaption></figure></div><p class="hint">${t("{n} jours d'écart", { n: days })}</p>`;
+    } else $("photoCompare").innerHTML = list.length ? "" : `<p class="hint">${t("Aucune photo pour l'instant.")}</p>`;
+  }
+  $("photoAdd").addEventListener("click", () => $("photoInput").click());
+  $("photoInput").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const blob = await shrinkPhoto(f);
+      await PhotoDB.put({ id: today + "-" + Date.now(), date: today, blob });
+      await renderPhotos(); toast(t("Photo ajoutée 📸"));
+    } catch (err) { toast(t("Impossible d'ajouter cette photo")); }
+  });
+  $("photoGrid").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pid]");
+    const p = b && photoList.find((x) => x.id === b.dataset.pid);
+    if (!p) return;
+    photoOpen = p;
+    $("pvTitle").textContent = photoDate(p.date);
+    $("pvImg").src = URL.createObjectURL(p.blob);
+    $("pvImg").alt = t("Photo du {d}", { d: photoDate(p.date) });
+    $("photoView").showModal();
+  });
+  $("photoView").addEventListener("close", () => { URL.revokeObjectURL($("pvImg").src); $("pvImg").removeAttribute("src"); });
+  $("pvClose").addEventListener("click", () => $("photoView").close());
+  $("pvDelete").addEventListener("click", async () => {
+    if (!photoOpen) return;
+    if (!confirm(t("Supprimer cette photo ? Cette action est définitive."))) return;
+    await PhotoDB.del(photoOpen.id); $("photoView").close(); renderPhotos();
+  });
+
+  /* ---------- Nouveautés ---------- */
+  const APP_VERSION = "v18";
+  const seenVersion = () => { try { return localStorage.getItem("flammesport:seen"); } catch (e) { return APP_VERSION; } };
+  function renderNews() {
+    const show = seenVersion() !== APP_VERSION && localStorage.getItem("flammesport:onboarded");
+    $("newsBanner").innerHTML = show ? `<div class="card news-card"><span>✨ ${t("Nouveautés de l'appli")}</span><span><button type="button" class="btn btn-secondary small" id="newsOpen">${t("Voir")}</button> <button type="button" class="btn btn-ghost small" id="newsHide" aria-label="${esc(t("Masquer"))}">✕</button></span></div>` : "";
+  }
+  const markSeen = () => { try { localStorage.setItem("flammesport:seen", APP_VERSION); } catch (e) { /* ignoré */ } renderNews(); };
+  $("newsBanner").addEventListener("click", (e) => {
+    if (e.target.closest("#newsOpen")) $("whatsNew").showModal();
+    if (e.target.closest("#newsHide")) markSeen();
+  });
+  $("openNews").addEventListener("click", () => { $("settings").close(); $("whatsNew").showModal(); });
+  $("wnClose").addEventListener("click", () => $("whatsNew").close());
+  $("whatsNew").addEventListener("close", markSeen);
+
   /* ---------- Rendu ---------- */
   const TAB_ICONS = { today: ["🏠", "Aujourd'hui"], calendar: ["📅", "Calendrier"], stats: ["📈", "Stats"], fasting: ["⏳", "Jeûne"], body: ["🧍", "Corps"], badges: ["🏅", "Succès"] };
   /** Onglets visibles dans l'ordre choisi (le DOM suit l'ordre pour le clavier et les lecteurs d'écran). */
@@ -647,6 +739,7 @@
     renderBanner();
     renderToday();
     renderSummary();
+    renderNews();
     renderCalendar();
     renderStatsTab();
     renderBadges();
@@ -935,12 +1028,25 @@
       const prev = (r.previous.goals.find((x) => x.id === g.id) || { value: 0 }).value;
       return `<div class="recap-row"><span>${esc(g.emoji)} ${esc(g.name)} : ${fmt(g.value)} ${esc(g.unit)}</span>${delta(g.value - prev, g.unit)}</div>`;
     }).join("");
-    $("recap").innerHTML = `<div class="card">
+    $("recap").innerHTML = `<div class="card">${empty ? "" : `<button type="button" class="btn btn-ghost small recap-share" id="recapShare">📤 ${t("Partager")}</button>`}
       <div class="card-sub">${t("Du {a} au {b}, comparé à la semaine d'avant", { a: shortDate(r.current.start), b: shortDate(r.current.end) })}</div>
       ${empty ? `<p class="hint">${t("Rien d'enregistré la semaine dernière.")}</p>` : `
       <div class="recap-row"><b>${t("Jours validés : {a}/{b}", { a: r.current.done, b: r.current.planned })}</b>${delta(r.current.done - r.previous.done, "")}</div>${rows}`}
     </div>`;
   }
+
+  $("recap").addEventListener("click", (e) => {
+    if (!e.target.closest("#recapShare")) return;
+    const r = L.recap(state, today).current, [c, ctx] = posterCanvas("#a56cff", "#4a1d96");
+    ctx.font = "bold 80px sans-serif"; ctx.fillText(t("Ma semaine"), 540, 190);
+    ctx.font = "48px sans-serif"; ctx.fillText(t("Du {a} au {b}", { a: shortDate(r.start), b: shortDate(r.end) }), 540, 265);
+    ctx.font = "bold 300px sans-serif"; ctx.fillText(`${r.done}/${r.planned}`, 540, 600);
+    ctx.font = "bold 64px sans-serif"; ctx.fillText(t("jours validés"), 540, 700);
+    ctx.font = "54px sans-serif";
+    r.goals.filter((g) => g.value > 0).slice(0, 5).forEach((g, i) => ctx.fillText(`${g.emoji} ${g.name} : ${fmt(g.value)} ${g.unit}`, 540, 830 + i * 80, 960));
+    ctx.font = "bold 56px sans-serif"; ctx.fillText("FlammeSport", 540, 1280);
+    shareCanvas(c, "ma-semaine-flammesport.png", t("Ma semaine sur FlammeSport : {a}/{b} jours validés", { a: r.done, b: r.planned }));
+  });
 
   /* ----- Succès ----- */
   function renderBadges() {
@@ -964,7 +1070,7 @@
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     if (name === "fasting") renderFasting();
-    if (name === "body") renderBody();
+    if (name === "body") { renderBody(); renderPhotos(); }
     if (name === "today") renderSummary();
     if (name === "stats") renderBodyHabits();
     scrollTo(0, 0);
