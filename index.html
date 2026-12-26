@@ -37,6 +37,7 @@
     <section id="tab-today" class="tab" aria-label="Aujourd'hui" data-ta="aria-label">
       <div class="week" id="week" role="group" aria-label="7 derniers jours" data-ta="aria-label"></div>
       <div class="stats" id="stats"></div>
+      <div id="newsBanner"></div>
       <div id="summary"></div>
       <div id="progress"></div>
       <div id="recapNudge"></div>
@@ -187,6 +188,14 @@
         <button class="btn btn-primary btn-block" id="mSave" data-t>Enregistrer</button>
         <div id="measureList"></div>
       </div>
+      <div class="card body-card" id="photoCard">
+        <h3 class="card-title" data-t>📸 Photos de progression</h3>
+        <p class="hint" data-t>Les photos restent uniquement sur cet appareil : elles ne sont pas dans l'export ni dans les sauvegardes.</p>
+        <input type="file" id="photoInput" accept="image/*" hidden>
+        <button type="button" class="btn btn-primary btn-block" id="photoAdd" data-t>+ Ajouter une photo</button>
+        <div id="photoCompare"></div>
+        <div id="photoGrid" class="photo-grid"></div>
+      </div>
       <p class="hint" data-t>Ces suivis sont facultatifs et ne changent pas ta série. Le poids n'est qu'un indicateur parmi d'autres : pour fixer un objectif adapté, un professionnel de santé peut t'aider.</p>
     </section>
 
@@ -275,6 +284,7 @@
     </label>
 
     <h3 data-t>Onglets et accueil</h3>
+    <button type="button" class="btn btn-secondary" id="openNews" data-t>✨ Voir les nouveautés</button>
     <label class="check"><input type="checkbox" id="summaryOn"><span data-t>Résumé du jour sur l'écran d'accueil</span></label>
     <div id="tabsList" class="tabs-list"></div>
     <p class="hint" data-t>Utilise ▲ ▼ pour changer l'ordre et la case pour masquer un onglet.</p>
@@ -412,6 +422,26 @@
     <h2 id="msTitle"></h2>
     <p id="msSub"></p>
     <button class="btn btn-primary btn-block" id="msClose" data-t>Continuer</button>
+  </dialog>
+
+  <dialog id="photoView" aria-labelledby="pvTitle">
+    <h2 id="pvTitle"></h2>
+    <img id="pvImg" alt="">
+    <div class="row center">
+      <button class="btn btn-secondary" id="pvDelete" data-t>Supprimer</button>
+      <button class="btn btn-primary" id="pvClose" data-t>Fermer</button>
+    </div>
+  </dialog>
+
+  <dialog id="whatsNew" aria-labelledby="wnTitle">
+    <h2 id="wnTitle" data-t>✨ Nouveautés</h2>
+    <ul class="sh-rules">
+      <li data-t>📸 Photos de progression dans l'onglet Corps (gardées sur ton appareil), avec comparaison avant / après.</li>
+      <li data-t>📤 Le récap de la semaine se partage en image.</li>
+      <li data-t>❄️ Un bouclier tous les 4 jours validés de suite.</li>
+      <li data-t>🏠 Résumé du jour sur l'accueil, rappels eau / pesée / coucher, mesures du corps, cartes de chaleur et défis améliorés.</li>
+    </ul>
+    <button class="btn btn-primary btn-block" id="wnClose" data-t>Compris</button>
   </dialog>
 
   <dialog id="shieldInfo" aria-labelledby="shTitle">

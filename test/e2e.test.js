@@ -1183,3 +1183,59 @@ test("nouveaux thèmes : turquoise appliqué", async (t) => {
   assert.strictEqual(await page.evaluate(() => document.documentElement.dataset.accent), "teal");
   assert.deepStrictEqual(errors, []);
 });
+
+/* ===================== v18 ===================== */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+test("photos : ajout, comparaison avant/après, aperçu et suppression", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v18"));
+  await settingsOpen(page); await page.check("#bodyOn"); await settingsClose(page);
+  await page.click('.nav [data-tab="body"]');
+  await page.locator("#photoCompare .hint").waitFor();
+  assert.match(await page.locator("#photoCard").innerText(), /Aucune photo/);
+  await page.setInputFiles("#photoInput", { name: "a.png", mimeType: "image/png", buffer: PNG });
+  await page.locator("#photoGrid .photo-th").first().waitFor();
+  await page.setInputFiles("#photoInput", { name: "b.png", mimeType: "image/png", buffer: PNG });
+  await page.locator("#photoCompare .photo-cmp").waitFor();
+  assert.strictEqual(await page.locator("#photoGrid .photo-th").count(), 2);
+  await page.reload();
+  await page.click('.nav [data-tab="body"]');
+  await page.locator("#photoGrid .photo-th").first().waitFor();
+  assert.strictEqual(await page.locator("#photoGrid .photo-th").count(), 2); // conservées après rechargement
+  await page.locator("#photoGrid .photo-th").first().click();
+  await page.locator("#photoView[open]").waitFor();
+  page.once("dialog", (d) => d.accept());
+  await page.click("#pvDelete");
+  await page.locator("#photoView[open]").waitFor({ state: "detached" }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll("#photoGrid .photo-th").length === 1);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("nouveautés : bandeau une seule fois, accessible depuis les réglages", async (t) => {
+  const { page, errors } = await open(t);
+  assert.strictEqual(await page.locator("#newsBanner .news-card").count(), 1);
+  await page.click("#newsOpen");
+  await page.locator("#whatsNew[open]").waitFor();
+  await page.click("#wnClose");
+  await page.waitForFunction(() => !document.querySelector("#newsBanner .news-card"));
+  await page.reload();
+  assert.strictEqual(await page.locator("#newsBanner .news-card").count(), 0);
+  await settingsOpen(page);
+  await page.click("#openNews");
+  await page.locator("#whatsNew[open]").waitFor();
+  assert.deepStrictEqual(errors, []);
+});
+
+test("récap de la semaine : partage en image", async (t) => {
+  const { page, errors } = await open(t);
+  await seedOne(page, ["2026-12-07", "2026-12-08", "2026-12-09"]);
+  await page.reload();
+  await page.click('.nav [data-tab="stats"]');
+  const dl = page.waitForEvent("download");
+  await page.click("#recapShare");
+  assert.match((await dl).suggestedFilename(), /ma-semaine/);
+  assert.deepStrictEqual(errors, []);
+});
