@@ -24,6 +24,9 @@
 
   let data = {};
   try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* mode privé */ }
+  // Séance 0 (avant le début du plan) : préremplie une seule fois, modifiable ensuite, hors des 26 séances
+  const SEANCE0 = { s0: true, s0r: "6,22 km en 39 min 47 (6:24/km)", s0n: "" };
+  Object.keys(SEANCE0).forEach((k) => { if (!(k in data)) data[k] = SEANCE0[k]; });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* mode privé */ } };
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -69,6 +72,10 @@
       <div class="mini-bar" aria-hidden="true"><i id="courseBar"></i></div>
       <p class="hint">Endurance : 6:30 à 7:00/km, en pouvant parler. Récupération en trottinant entre chaque répétition. Fractionné : ${WU}.
       En cas de gêne pour respirer, arrête la séance.</p>
+      <details class="card">
+        <summary class="card-title">Séance 0 · 29 déc.</summary>
+        ${session("s0", "Fractionné : 10 × 30 s à 4:37/km", "Prévu : 8 × 1 min à 5:20/km. Échauffement : 3 km en 19 min.")}
+      </details>
       ${WEEKS.map(([date, frac, rec, endu], i) => `
         <details class="card" ${i === Math.max(current, 0) ? "open" : ""}>
           <summary class="card-title">Semaine ${i + 1} · ${date}</summary>
