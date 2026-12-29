@@ -21,6 +21,14 @@
   const DICTS = {};
 
   const EN = {
+    "Modifier {name}": "Edit {name}",
+    "Longueurs de 25 m (natation, facultatif)": "25 m lengths (swimming, optional)",
+    "= {m} m": "= {m} m",
+    "Activité modifiée": "Activity updated",
+    "Longueurs de 25 m": "25 m lengths",
+    "Record de longueurs": "Lengths record",
+    "longueur": "length",
+    "longueurs": "lengths",
     "🎒 Activités ponctuelles : ajoute une sortie vélo, une rando… elle valide ta journée, rapporte 20 XP et apparaît dans tes records.": "🎒 One-off activities: add a bike ride, a hike… it completes your day, earns 20 XP and shows up in your records.",
     "Plus longue : {name}": "Longest: {name}",
     "Supprimer {name}": "Delete {name}",

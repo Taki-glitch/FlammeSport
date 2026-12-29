@@ -2,6 +2,14 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Modifier {name}": "Modificar {name}",
+    "Longueurs de 25 m (natation, facultatif)": "Largos de 25 m (natación, opcional)",
+    "= {m} m": "= {m} m",
+    "Activité modifiée": "Actividad modificada",
+    "Longueurs de 25 m": "Largos de 25 m",
+    "Record de longueurs": "Récord de largos",
+    "longueur": "largo",
+    "longueurs": "largos",
     "🎒 Activités ponctuelles : ajoute une sortie vélo, une rando… elle valide ta journée, rapporte 20 XP et apparaît dans tes records.": "🎒 Actividades puntuales: añade una salida en bici, una ruta… completa tu jornada, da 20 XP y aparece en tus récords.",
     "Plus longue : {name}": "Más larga: {name}",
     "Supprimer {name}": "Eliminar {name}",

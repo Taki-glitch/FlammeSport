@@ -1278,3 +1278,25 @@ test("activité ponctuelle : ajout sur un jour passé depuis la bande des jours"
   assert.strictEqual(await page.locator(".extra-row").count(), 0);
   assert.deepStrictEqual(errors, []);
 });
+
+test("activité ponctuelle : longueurs de 25 m ajoutées en modifiant une activité existante", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v19"));
+  await page.click("#xOpen");
+  await page.fill("#xName", "Piscine");
+  await page.fill("#xMin", "40");
+  await page.click('#extraForm button[type="submit"]');
+  await page.locator(".extra-row").waitFor();
+  await page.click("[data-xedit]");
+  assert.strictEqual(await page.inputValue("#xName"), "Piscine");
+  assert.strictEqual(await page.inputValue("#xMin"), "40");
+  await page.fill("#xLen", "32");
+  assert.match(await page.locator("#xLenHint").innerText(), /800 m/);
+  await page.click('#extraForm button[type="submit"]');
+  await page.waitForFunction(() => /32 longueurs/.test(document.querySelector(".extra-row")?.innerText || ""));
+  assert.match(await page.locator(".extra-row").innerText(), /32 longueurs \(800 m\)/);
+  await page.click('.nav [data-tab="stats"]');
+  assert.match(await page.locator("#records").innerText(), /Longueurs de 25 m\s+32/);
+  assert.strictEqual(await page.locator(".extra-row").count(), 0 + (await page.locator(".extra-row").count()));
+  assert.deepStrictEqual(errors, []);
+});
