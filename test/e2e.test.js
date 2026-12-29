@@ -1239,3 +1239,42 @@ test("récap de la semaine : partage en image", async (t) => {
   assert.match((await dl).suggestedFilename(), /ma-semaine/);
   assert.deepStrictEqual(errors, []);
 });
+
+/* ===================== v19 : activités ponctuelles ===================== */
+test("activité ponctuelle : valide la journée, XP, persistance et suppression", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v18"));
+  const streak0 = await page.locator("#streakNum").innerText();
+  await page.click("#xOpen");
+  await page.click('[data-xidea="Vélo"]');
+  assert.strictEqual(await page.inputValue("#xName"), "Vélo");
+  await page.fill("#xMin", "45");
+  await page.click('#extraForm button[type="submit"]');
+  await page.locator(".extra-row").waitFor();
+  assert.match(await page.locator(".extra-row").innerText(), /Vélo · 45 min/);
+  assert.notStrictEqual(await page.locator("#streakNum").innerText(), streak0); // la journée est validée
+  assert.match(await page.locator("#progress").textContent(), /20 \/ 50 XP/);
+  await page.click('.nav [data-tab="stats"]');
+  assert.match(await page.locator("#records").innerText(), /Plus longue : Vélo\s+.*45 min/);
+  await page.click('.nav [data-tab="today"]');
+  await page.reload();
+  assert.strictEqual(await page.locator(".extra-row").count(), 1);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  await page.click("[data-xdel]");
+  assert.strictEqual(await page.locator(".extra-row").count(), 0);
+  assert.strictEqual(await page.locator("#streakNum").innerText(), streak0);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("activité ponctuelle : ajout sur un jour passé depuis la bande des jours", async (t) => {
+  const { page, errors } = await open(t);
+  await page.click("#week button >> nth=5"); // hier
+  await page.click("#xOpen");
+  await page.fill("#xName", "Rando");
+  await page.click('#extraForm button[type="submit"]');
+  await page.locator(".extra-row").waitFor();
+  await page.click("#week button >> nth=6"); // aujourd'hui
+  assert.strictEqual(await page.locator(".extra-row").count(), 0);
+  assert.deepStrictEqual(errors, []);
+});

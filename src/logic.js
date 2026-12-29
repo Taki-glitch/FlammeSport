@@ -272,7 +272,68 @@
    * "pause" : jour en pause (vacances, blessure) non validé. Une journée validée reste "done".
    * (le statut "frozen" ❄️ est ajouté par dayStatusWith, à partir de la simulation)
    */
+  /* ---------- v19 : activités ponctuelles ---------- */
+  const EXTRA_MAX_PER_DAY = 10, EXTRA_XP = 20, EXTRA_XP_MAX_PER_DAY = 3;
+  const cleanExtraList = (list) => {
+    const out = [];
+    for (const e of Array.isArray(list) ? list : []) {
+      if (!e || typeof e !== "object") continue;
+      const name = cleanText(e.name, 30);
+      if (!name) continue;
+      const m = Math.round(Number(e.minutes));
+      out.push({ id: cleanText(e.id, 40) || "x" + out.length, name, emoji: cleanEmoji(e.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null });
+      if (out.length >= EXTRA_MAX_PER_DAY) break;
+    }
+    return out;
+  };
+  function cleanExtras(raw) {
+    const out = {};
+    if (raw && typeof raw === "object") {
+      for (const [k, list] of Object.entries(raw)) {
+        if (!cleanKey(k, null)) continue;
+        const l = cleanExtraList(list);
+        if (l.length) out[k] = l;
+      }
+    }
+    return out;
+  }
+  const extrasOn = (state, key) => (state.extras && state.extras[key]) || [];
+  /** Ajoute une activité ponctuelle (hors exercices quotidiens ou hebdomadaires) ; elle valide la journée. */
+  function addExtra(state, key, o) {
+    const name = cleanText(o && o.name, 30);
+    if (!name || !cleanKey(key, null)) return null;
+    if (!state.extras) state.extras = {};
+    const list = state.extras[key] || (state.extras[key] = []);
+    if (list.length >= EXTRA_MAX_PER_DAY) return null;
+    const m = Math.round(Number(o.minutes));
+    const e = { id: "x" + Date.now().toString(36) + list.length, name, emoji: cleanEmoji(o.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null };
+    list.push(e);
+    return e;
+  }
+  function removeExtra(state, key, id) {
+    const list = extrasOn(state, key), i = list.findIndex((e) => e.id === id);
+    if (i < 0) return false;
+    list.splice(i, 1);
+    if (!list.length) delete state.extras[key];
+    return true;
+  }
+  /** Activités déjà saisies, les plus récentes d'abord, sans doublon (pour les proposer en un clic). */
+  function recentExtras(state, n) {
+    const seen = new Set(), out = [];
+    for (const k of Object.keys(state.extras || {}).sort().reverse()) {
+      for (const e of extrasOn(state, k).slice().reverse()) {
+        const id = e.name.toLowerCase();
+        if (seen.has(id)) continue;
+        seen.add(id); out.push({ name: e.name, emoji: e.emoji });
+        if (out.length >= n) return out;
+      }
+    }
+    return out;
+  }
+  const activeKeys = (state) => Object.keys(state.logs).concat(Object.keys(state.extras || {})).sort();
+
   function dayStatus(state, key) {
+    if (extrasOn(state, key).length) return "done";
     const goals = goalsFor(state, key);
     let s;
     if (goals.length === 0) s = "rest";
@@ -287,14 +348,14 @@
   /**
    * Parcourt l'historique jour par jour et calcule série, record, boucliers…
    *  - jour de repos ou de pause : neutre
-   *  - jour validé : série +1 ; tous les 7 jours de suite, +1 bouclier (max 2)
+   *  - jour validé : série +1 ; tous les 4 jours de suite, +1 bouclier (max 2)
    *  - jour manqué : un bouclier (s'il y en a et si une série est en cours) sauve la série
    *    sinon la série retombe à 0
    *  - aujourd'hui, non terminé : ne casse rien
    */
   function simulate(state, todayKey) {
     const res = { streak: 0, best: 0, total: 0, freezes: 0, frozen: new Set(), toNextShield: FREEZE_EVERY };
-    const keys = Object.keys(state.logs).sort();
+    const keys = activeKeys(state);
     if (keys.length === 0) return res;
     let key = keys[0], run = 0, freezes = 0;
     while (key <= todayKey) {
@@ -494,6 +555,8 @@
         });
       }
     }
+    const nExtra = new Set(Object.values(state.extras || {}).flat().map((e) => e.name.toLowerCase())).size;
+    list.push({ id: "extras", emoji: "🎒", title: T("Touche-à-tout"), desc: T("5 activités ponctuelles différentes"), current: Math.min(nExtra, 5), goal: 5 });
     if (state.goals.some((g) => g.mode === "weekly")) {
       list.push({ id: "weekly", emoji: "📅", title: T("Objectif de la semaine"), desc: T("Atteindre un objectif hebdomadaire"), current: Math.min(weeklyGoalWeeks(state, todayKey), 1), goal: 1 });
     }
@@ -538,10 +601,11 @@
 
   /** XP recalculé depuis l'historique. Niveau L atteint à 50 × (L−1)² XP. */
   function xpInfo(state, todayKey) {
-    const keys = Object.keys(state.logs).sort();
+    const keys = activeKeys(state);
     let xp = 0;
     if (keys.length) {
       for (let k = keys[0]; k <= todayKey; k = addDays(k, 1)) {
+        xp += Math.min(extrasOn(state, k).length, EXTRA_XP_MAX_PER_DAY) * EXTRA_XP;
         const goals = goalsFor(state, k);
         const n = goals.filter((g) => isGoalDone(state, k, g)).length;
         xp += n * XP_GOAL;
@@ -570,7 +634,7 @@
     const goals = state.goals
       .filter((g) => g.createdOn <= end && (!g.archivedOn || g.archivedOn > ws))
       .map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, unit: g.unit, value: weekValue(state, ws, g.id) }));
-    return { start: ws, end, planned, done, goals };
+    return { start: ws, end, planned, done, goals, extras: extrasInWeek(state, ws) };
   }
 
   /** Semaine terminée la plus récente + celle d'avant, pour comparer. */
@@ -581,7 +645,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, summary: true, tabs: cleanTabs(null), reminders: cleanReminders(null), reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], extras: {}, settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, summary: true, tabs: cleanTabs(null), reminders: cleanReminders(null), reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -682,7 +746,7 @@
     if (lastExport) settings.lastExport = lastExport;
     const snooze = cleanKey(rs.exportSnoozedUntil, null);
     if (snooze) settings.exportSnoozedUntil = snooze;
-    return { version: STATE_VERSION, goals, logs, notes, pauses, settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body), challenges: cleanChallenges(raw.challenges) };
+    return { version: STATE_VERSION, goals, logs, notes, pauses, extras: cleanExtras(raw.extras), settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body), challenges: cleanChallenges(raw.challenges) };
   }
 
   /* ---------- v6 : « comme hier », couleurs ---------- */
@@ -749,6 +813,24 @@
       .map((g) => ({ goalId: g.id, name: g.name, emoji: g.emoji, unit: g.unit, best: bestDay(state, g.id) }));
   }
 
+  /** Records des activités ponctuelles : la plus longue, le nombre total, le temps cumulé, le plus d'activités en un jour. */
+  function extraRecords(state) {
+    let count = 0, minutes = 0, longest = null, mostInDay = null;
+    for (const [key, list] of Object.entries(state.extras || {})) {
+      count += list.length;
+      if (!mostInDay || list.length > mostInDay.n) mostInDay = { n: list.length, key };
+      for (const e of list) {
+        if (e.minutes) {
+          minutes += e.minutes;
+          if (!longest || e.minutes > longest.minutes) longest = { minutes: e.minutes, name: e.name, emoji: e.emoji, key };
+        }
+      }
+    }
+    return count ? { count, minutes, longest, mostInDay } : null;
+  }
+  /** Nombre d'activités ponctuelles sur une semaine (pour le récap). */
+  const extrasInWeek = (state, ws) => { let n = 0; for (let i = 0; i < 7; i++) n += extrasOn(state, addDays(ws, i)).length; return n; };
+
   /* ---------- v8 : ordre des exercices, habitudes ---------- */
 
   /** Déplace un exercice d'un cran (dir = -1 vers le haut, +1 vers le bas) parmi les exercices actifs. Renvoie true si ça a bougé. */
@@ -794,12 +876,14 @@
   function toCSV(state) {
     const names = {};
     state.goals.forEach((g) => { names[g.id] = { name: g.name, unit: g.unit }; });
-    const keys = Array.from(new Set(Object.keys(state.logs).concat(Object.keys(state.notes || {})))).sort();
+    const keys = Array.from(new Set(Object.keys(state.logs).concat(Object.keys(state.notes || {}), Object.keys(state.extras || {})))).sort();
     const rows = [["date", "exercice", "valeur", "unite", "ressenti", "note"]];
     for (const k of keys) {
       const day = state.logs[k] || {}, n = getNote(state, k);
       const ids = Object.keys(day).filter((id) => day[id] > 0);
-      if (!ids.length && (n.mood || n.text)) rows.push([k, "", "", "", n.mood || "", n.text || ""]);
+      const ex = extrasOn(state, k);
+      ex.forEach((e) => rows.push([k, e.name + " (ponctuel)", e.minutes || "", e.minutes ? "min" : "", "", ""]));
+      if (!ids.length && !ex.length && (n.mood || n.text)) rows.push([k, "", "", "", n.mood || "", n.text || ""]);
       ids.forEach((id, i) => {
         const g = names[id] || { name: id, unit: "" };
         rows.push([k, g.name, day[id], g.unit, i === 0 ? n.mood || "" : "", i === 0 ? n.text || "" : ""]);
@@ -1368,7 +1452,7 @@
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
-    bestDay, isRecord, records, moveGoal, habits, toCSV,
+    bestDay, isRecord, records, moveGoal, extraRecords, addExtra, removeExtra, extrasOn, recentExtras, EXTRA_XP, habits, toCSV,
     kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setSleepTimes, sleepDuration, setBodyGoals, bodyWeek,
     TAB_IDS, visibleTabs, moveTab, setTabVisible, dueReminders, markReminder, MEASURES, cmToUnit, unitToCm, setMeasure, measureSeries, measureInfo, heatmap, correlation, pauseChallenge, resumeChallenge, setChallengeGoal, challengeRecap,
     CHALLENGE_TEMPLATES, CHALLENGE_MAX, CHALLENGE_MILESTONES, addChallenge, removeChallenge, setChallengeStart, relapseChallenge, challengeInfo,
