@@ -274,6 +274,8 @@
    */
   /* ---------- v19 : activités ponctuelles ---------- */
   const EXTRA_MAX_PER_DAY = 10, EXTRA_XP = 20, EXTRA_XP_MAX_PER_DAY = 3;
+  const POOL_M = 25;
+  const cleanLengths = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 && n <= 1000 ? n : null; };
   const cleanExtraList = (list) => {
     const out = [];
     for (const e of Array.isArray(list) ? list : []) {
@@ -281,7 +283,7 @@
       const name = cleanText(e.name, 30);
       if (!name) continue;
       const m = Math.round(Number(e.minutes));
-      out.push({ id: cleanText(e.id, 40) || "x" + out.length, name, emoji: cleanEmoji(e.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null });
+      out.push({ id: cleanText(e.id, 40) || "x" + out.length, name, emoji: cleanEmoji(e.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null, lengths: cleanLengths(e.lengths) });
       if (out.length >= EXTRA_MAX_PER_DAY) break;
     }
     return out;
@@ -306,9 +308,21 @@
     const list = state.extras[key] || (state.extras[key] = []);
     if (list.length >= EXTRA_MAX_PER_DAY) return null;
     const m = Math.round(Number(o.minutes));
-    const e = { id: "x" + Date.now().toString(36) + list.length, name, emoji: cleanEmoji(o.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null };
+    const e = { id: "x" + Date.now().toString(36) + list.length, name, emoji: cleanEmoji(o.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null, lengths: cleanLengths(o.lengths) };
     list.push(e);
     return e;
+  }
+  /** Modifie une activité ponctuelle existante (nom, emoji, durée, longueurs de 25 m). */
+  function updateExtra(state, key, id, o) {
+    const e = extrasOn(state, key).find((x) => x.id === id);
+    const name = cleanText(o && o.name, 30);
+    if (!e || !name) return false;
+    const m = Math.round(Number(o.minutes));
+    e.name = name;
+    e.emoji = cleanEmoji(o.emoji || "🏅");
+    e.minutes = Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null;
+    e.lengths = cleanLengths(o.lengths);
+    return true;
   }
   function removeExtra(state, key, id) {
     const list = extrasOn(state, key), i = list.findIndex((e) => e.id === id);
@@ -815,18 +829,22 @@
 
   /** Records des activités ponctuelles : la plus longue, le nombre total, le temps cumulé, le plus d'activités en un jour. */
   function extraRecords(state) {
-    let count = 0, minutes = 0, longest = null, mostInDay = null;
+    let count = 0, minutes = 0, longest = null, mostInDay = null, lengths = 0, bestLengths = null;
     for (const [key, list] of Object.entries(state.extras || {})) {
       count += list.length;
       if (!mostInDay || list.length > mostInDay.n) mostInDay = { n: list.length, key };
       for (const e of list) {
+        if (e.lengths) {
+          lengths += e.lengths;
+          if (!bestLengths || e.lengths > bestLengths.lengths) bestLengths = { lengths: e.lengths, name: e.name, emoji: e.emoji, key };
+        }
         if (e.minutes) {
           minutes += e.minutes;
           if (!longest || e.minutes > longest.minutes) longest = { minutes: e.minutes, name: e.name, emoji: e.emoji, key };
         }
       }
     }
-    return count ? { count, minutes, longest, mostInDay } : null;
+    return count ? { count, minutes, longest, mostInDay, lengths, bestLengths, meters: lengths * POOL_M } : null;
   }
   /** Nombre d'activités ponctuelles sur une semaine (pour le récap). */
   const extrasInWeek = (state, ws) => { let n = 0; for (let i = 0; i < 7; i++) n += extrasOn(state, addDays(ws, i)).length; return n; };
@@ -882,7 +900,10 @@
       const day = state.logs[k] || {}, n = getNote(state, k);
       const ids = Object.keys(day).filter((id) => day[id] > 0);
       const ex = extrasOn(state, k);
-      ex.forEach((e) => rows.push([k, e.name + " (ponctuel)", e.minutes || "", e.minutes ? "min" : "", "", ""]));
+      ex.forEach((e) => {
+        rows.push([k, e.name + " (ponctuel)", e.minutes || "", e.minutes ? "min" : "", "", ""]);
+        if (e.lengths) rows.push([k, e.name + " (ponctuel)", e.lengths, "longueurs de 25 m", "", ""]);
+      });
       if (!ids.length && !ex.length && (n.mood || n.text)) rows.push([k, "", "", "", n.mood || "", n.text || ""]);
       ids.forEach((id, i) => {
         const g = names[id] || { name: id, unit: "" };
@@ -1452,7 +1473,7 @@
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
-    bestDay, isRecord, records, moveGoal, extraRecords, addExtra, removeExtra, extrasOn, recentExtras, EXTRA_XP, habits, toCSV,
+    bestDay, isRecord, records, moveGoal, extraRecords, addExtra, updateExtra, POOL_M, removeExtra, extrasOn, recentExtras, EXTRA_XP, habits, toCSV,
     kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setSleepTimes, sleepDuration, setBodyGoals, bodyWeek,
     TAB_IDS, visibleTabs, moveTab, setTabVisible, dueReminders, markReminder, MEASURES, cmToUnit, unitToCm, setMeasure, measureSeries, measureInfo, heatmap, correlation, pauseChallenge, resumeChallenge, setChallengeGoal, challengeRecap,
     CHALLENGE_TEMPLATES, CHALLENGE_MAX, CHALLENGE_MILESTONES, addChallenge, removeChallenge, setChallengeStart, relapseChallenge, challengeInfo,

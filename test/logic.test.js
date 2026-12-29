@@ -1195,3 +1195,21 @@ test("activité ponctuelle : records (plus longue, total, temps cumulé) et réc
   assert.strictEqual(r.mostInDay.n, 2);
   assert.strictEqual(L.weekSummary(s, "2026-12-21").extras, 3);
 });
+
+test("activité ponctuelle : longueurs de 25 m, modification, records et CSV", () => {
+  const s = L.freshState(), k = "2026-12-28";
+  const e = L.addExtra(s, k, { name: "Piscine", emoji: "🏊", minutes: 40 });
+  assert.strictEqual(e.lengths, null);
+  assert.ok(L.updateExtra(s, k, e.id, { name: "Piscine", emoji: "🏊", minutes: 40, lengths: 32 }));
+  assert.strictEqual(L.extrasOn(s, k)[0].lengths, 32);
+  assert.ok(!L.updateExtra(s, k, e.id, { name: " " }));
+  assert.ok(!L.updateExtra(s, k, "inconnu", { name: "x" }));
+  L.addExtra(s, "2026-12-20", { name: "Piscine", lengths: 20 });
+  L.addExtra(s, "2026-12-21", { name: "Vélo", lengths: 5000 }); // valeur absurde ignorée
+  const r = L.extraRecords(s);
+  assert.strictEqual(r.lengths, 52);
+  assert.strictEqual(r.meters, 1300);
+  assert.strictEqual(r.bestLengths.lengths, 32);
+  assert.match(L.toCSV(s), /2026-12-28;Piscine \(ponctuel\);32;longueurs de 25 m/);
+  assert.strictEqual(L.sanitizeState(JSON.parse(JSON.stringify(s))).extras[k][0].lengths, 32);
+});

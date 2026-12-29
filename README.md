@@ -144,6 +144,10 @@ Incrémente `CACHE` dans `sw.js` à chaque version : c'est ce changement qui dé
 - **Synchronisation multi-appareils** : nécessite un compte et une base de données (Supabase, Firebase…). En attendant : export / import JSON.
 - Défis entre amis / classement, import Strava ou Apple Santé : nécessitent un serveur et des comptes.
 
+## Nouveautés v20
+
+- **Longueurs de 25 m** pour les activités ponctuelles (natation) : champ facultatif avec conversion en mètres, record de longueurs et total dans les records. Les activités déjà saisies sont **modifiables** (bouton ✎).
+
 ## Nouveautés v19
 
 - **Activités ponctuelles** : sur l'écran du jour (aujourd'hui ou un jour passé), ajoute une activité qui n'est ni quotidienne ni hebdomadaire (vélo, rando, match…). Elle valide la journée (série, boucliers, calendrier), rapporte 20 XP (3 par jour au plus), compte pour le badge « Touche-à-tout » et figure dans l'export CSV.

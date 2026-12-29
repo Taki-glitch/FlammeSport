@@ -672,6 +672,7 @@ input[type="time"]::-webkit-datetime-edit { padding: 0; }
 .extra-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; min-height: 44px; overflow-wrap: anywhere; }
 .extras .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .extra-form .row { margin-top: 10px; }
+.extra-btns { display: inline-flex; flex: none; }
 
 /* Onglet caché : suivi de course */
 .streak { user-select: none; -webkit-user-select: none; touch-action: manipulation; }

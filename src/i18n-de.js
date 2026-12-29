@@ -2,6 +2,14 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Modifier {name}": "{name} bearbeiten",
+    "Longueurs de 25 m (natation, facultatif)": "25-m-Bahnen (Schwimmen, optional)",
+    "= {m} m": "= {m} m",
+    "Activité modifiée": "Aktivität geändert",
+    "Longueurs de 25 m": "25-m-Bahnen",
+    "Record de longueurs": "Bahnenrekord",
+    "longueur": "Bahn",
+    "longueurs": "Bahnen",
     "🎒 Activités ponctuelles : ajoute une sortie vélo, une rando… elle valide ta journée, rapporte 20 XP et apparaît dans tes records.": "🎒 Einmalige Aktivitäten: Trag eine Radtour, eine Wanderung … ein – sie schließt deinen Tag ab, bringt 20 XP und erscheint in deinen Rekorden.",
     "Plus longue : {name}": "Längste: {name}",
     "Supprimer {name}": "{name} löschen",
