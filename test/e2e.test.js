@@ -495,7 +495,7 @@ test("raccourcis de l'icône : ?action=stats, finish et guided", async (t) => {
   assert.strictEqual(await page.locator("#goals .card.done").count(), 3);
   // Tout est validé : le raccourci le dit au lieu de ne rien faire
   await page.goto(url + "?action=guided");
-  assert.match(await page.locator("#toastMsg").innerText(), /tout est déjà validé/);
+  await page.waitForFunction(() => /tout est déjà validé/.test(document.querySelector("#toastMsg")?.innerText || ""));
 });
 
 for (const accent of ["blue", "purple", "pink"]) {
