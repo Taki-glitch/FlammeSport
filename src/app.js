@@ -648,7 +648,7 @@
   });
 
   /* ---------- Nouveautés ---------- */
-  const APP_VERSION = "v18";
+  const APP_VERSION = "v19";
   const seenVersion = () => { try { return localStorage.getItem("flammesport:seen"); } catch (e) { return APP_VERSION; } };
   function renderNews() {
     const show = seenVersion() !== APP_VERSION && localStorage.getItem("flammesport:onboarded");
@@ -787,6 +787,44 @@
     return { cls, label, d };
   }
 
+  /* ----- Activités ponctuelles ----- */
+  const extraIdeas = () => [["🚴", t("Vélo")], ["🏊", t("Natation")], ["🚶", t("Marche")], ["🥾", t("Randonnée")], ["⚽", t("Football")], ["🧘", t("Yoga")], ["🎾", t("Tennis")], ["🏋️", t("Musculation")]];
+  function renderExtras() {
+    const box = $("extras");
+    if (viewKey > today) { box.innerHTML = ""; return; }
+    const list = L.extrasOn(state, viewKey);
+    const rows = list.map((e) => `<div class="extra-row"><span>${esc(e.emoji)} <b>${esc(e.name)}</b>${e.minutes ? ` · ${e.minutes} min` : ""}</span><button type="button" class="btn btn-ghost small" data-xdel="${esc(e.id)}" aria-label="${esc(t("Supprimer {name}", { name: e.name }))}">✕</button></div>`).join("");
+    const ideas = L.recentExtras(state, 6).map((r) => [r.emoji, r.name]);
+    extraIdeas().forEach(([em, name]) => { if (ideas.length < 8 && !ideas.some((x) => x[1].toLowerCase() === name.toLowerCase())) ideas.push([em, name]); });
+    const form = ui.extraOpen ? `<form class="extra-form" id="extraForm">
+        <div class="chips" role="group" aria-label="${esc(t("Idées d'activités"))}">${ideas.map(([em, n]) => `<button type="button" class="chip" data-xidea="${esc(n)}" data-xem="${esc(em)}">${esc(em)} ${esc(n)}</button>`).join("")}</div>
+        <div class="body-grid">
+          <label><span>${t("Activité")}</span><input type="text" id="xName" maxlength="30" autocomplete="off" required></label>
+          <label><span>${t("Durée (min, facultatif)")}</span><input type="number" id="xMin" min="1" max="1440" step="1" inputmode="numeric"></label>
+        </div>
+        <label class="field-inline"><span>${t("Emoji")}</span><input type="text" id="xEmoji" maxlength="4" value="🏅" size="3"></label>
+        <div class="row"><button type="submit" class="btn btn-primary">${t("Ajouter")}</button><button type="button" class="btn btn-ghost" id="xCancel">${t("Annuler")}</button></div>
+      </form>` : `<button type="button" class="btn btn-secondary btn-block" id="xOpen">+ ${t("Activité ponctuelle")}</button>`;
+    box.innerHTML = `<h3 class="sub-title">${t("Activités ponctuelles")}</h3><div class="card extras">${rows}${list.length ? "" : `<p class="hint">${t("Une sortie vélo, une rando, un match… Ajoute-la : elle valide ta journée et rapporte 20 XP (3 par jour maximum).")}</p>`}${form}</div>`;
+  }
+  $("extras").addEventListener("click", (e) => {
+    if (e.target.closest("#xOpen")) { ui.extraOpen = true; renderExtras(); $("xName").focus(); return; }
+    if (e.target.closest("#xCancel")) { ui.extraOpen = false; renderExtras(); return; }
+    const idea = e.target.closest("[data-xidea]");
+    if (idea) { $("xName").value = idea.dataset.xidea; $("xEmoji").value = idea.dataset.xem; $("xMin").focus(); return; }
+    const del = e.target.closest("[data-xdel]");
+    if (del) { L.removeExtra(state, viewKey, del.dataset.xdel); save(); render(); toast(t("Activité supprimée")); }
+  });
+  $("extras").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const was = L.dayStatus(state, viewKey) === "done", before = L.xpInfo(state, today).level;
+    const added = L.addExtra(state, viewKey, { name: $("xName").value, emoji: $("xEmoji").value, minutes: $("xMin").value });
+    if (!added) { toast(t("Impossible d'ajouter cette activité")); return; }
+    ui.extraOpen = false; save(); render();
+    if (!was) { confetti(160); chime("day"); buzz([30, 40, 30]); }
+    toast(t("{emoji} {name} ajouté · +20 XP", { emoji: added.emoji, name: added.name }) + (L.xpInfo(state, today).level > before ? " · " + t("Niveau supérieur !") : ""));
+  });
+
   function renderToday() {
     // Bande des 7 derniers jours
     $("week").innerHTML = L.lastDays(state, today, 7).map((x) => {
@@ -874,6 +912,7 @@
     $("finishAll").hidden = goals.filter((g) => !L.isGoalDone(state, viewKey, g)).length < 2;
 
     renderNotes();
+    renderExtras();
 
     // Objectifs hebdomadaires
     const weekly = L.weeklyGoals(state, viewKey);
@@ -1006,7 +1045,9 @@
       <div class="recap-row"><span>${t("Moyenne par semaine")}</span><b>${fmt(hb.perWeek)} ${tn(hb.perWeek, "jour", "jours")}</b></div>
       <div class="recap-row"><span>${t("Meilleure semaine")}</span><b>${hb.bestWeek} ${tn(hb.bestWeek, "jour", "jours")}</b></div>
       ${hb.bestWeekday !== null ? `<div class="recap-row"><span>${t("Jour le plus réussi")}</span><b>${esc(dayName(hb.bestWeekday, "long"))}</b></div>` : ""}</div>` : "";
-    $("records").innerHTML = `<div class="card">${L.records(state, today).map((r) => `<div class="recap-row"><span>${esc(r.emoji)} ${esc(r.name)}</span><b>${r.best ? `${fmt(r.best.value)} ${esc(r.unit)} · ${esc(shortDate(r.best.key))}` : "—"}</b></div>`).join("") || `<p class="hint">${t("Aucun exercice pour le moment.")}</p>`}</div>`;
+    const xr = L.extraRecords(state), hm = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${pad2(m % 60)}` : `${m} min`);
+    const extraRows = xr ? `<div class="recap-row"><span>🎒 ${t("Activités ponctuelles")}</span><b>${xr.count}${xr.minutes ? ` · ${hm(xr.minutes)}` : ""}</b></div>${xr.longest ? `<div class="recap-row"><span>${esc(xr.longest.emoji)} ${t("Plus longue : {name}", { name: esc(xr.longest.name) })}</span><b>${hm(xr.longest.minutes)} · ${esc(shortDate(xr.longest.key))}</b></div>` : ""}` : "";
+    $("records").innerHTML = `<div class="card">${extraRows}${L.records(state, today).map((r) => `<div class="recap-row"><span>${esc(r.emoji)} ${esc(r.name)}</span><b>${r.best ? `${fmt(r.best.value)} ${esc(r.unit)} · ${esc(shortDate(r.best.key))}` : "—"}</b></div>`).join("") || `<p class="hint">${t("Aucun exercice pour le moment.")}</p>`}</div>`;
     $("charts").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
       const total = L.totalValue(state, g.id);
       const weeks = L.weeklyTotals(state, g.id, today, 8);
@@ -1031,7 +1072,7 @@
     $("recap").innerHTML = `<div class="card">${empty ? "" : `<button type="button" class="btn btn-ghost small recap-share" id="recapShare">📤 ${t("Partager")}</button>`}
       <div class="card-sub">${t("Du {a} au {b}, comparé à la semaine d'avant", { a: shortDate(r.current.start), b: shortDate(r.current.end) })}</div>
       ${empty ? `<p class="hint">${t("Rien d'enregistré la semaine dernière.")}</p>` : `
-      <div class="recap-row"><b>${t("Jours validés : {a}/{b}", { a: r.current.done, b: r.current.planned })}</b>${delta(r.current.done - r.previous.done, "")}</div>${rows}`}
+      <div class="recap-row"><b>${t("Jours validés : {a}/{b}", { a: r.current.done, b: r.current.planned })}</b>${delta(r.current.done - r.previous.done, "")}</div>${rows}${r.current.extras ? `<div class="recap-row"><span>🎒 ${t("Activités ponctuelles")}</span><b>${r.current.extras}</b></div>` : ""}`}
     </div>`;
   }
 

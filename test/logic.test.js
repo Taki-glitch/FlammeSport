@@ -1135,3 +1135,63 @@ test("thèmes et flammes ajoutés", () => {
   assert.ok(L.ACCENTS.includes("teal") && L.ACCENTS.includes("red"));
   assert.ok(L.FLAMES.some((f) => f.id === "rose") && L.FLAMES.some((f) => f.id === "gold"));
 });
+
+/* ---------- v19 : activités ponctuelles ---------- */
+test("activité ponctuelle : valide la journée, même sans exercice fait ou jour de repos", () => {
+  const s = L.freshState();
+  const k = "2026-12-29"; // mardi
+  assert.notStrictEqual(L.dayStatus(s, k), "done");
+  assert.ok(L.addExtra(s, k, { name: "Vélo", emoji: "🚴", minutes: 45 }));
+  assert.strictEqual(L.dayStatus(s, k), "done");
+  assert.strictEqual(L.simulate(s, k).streak, 1);
+  assert.strictEqual(L.simulate(s, k).total, 1);
+  const sun = "2026-12-27"; // un jour de repos pour les exercices par défaut ?
+  L.addExtra(s, sun, { name: "Marche", minutes: null });
+  assert.strictEqual(L.dayStatus(s, sun), "done");
+});
+test("activité ponctuelle : XP (20 chacune, 3 par jour au plus) et suppression", () => {
+  const s = L.freshState(), k = "2026-12-29";
+  const base = L.xpInfo(s, k).xp;
+  for (let i = 0; i < 5; i++) L.addExtra(s, k, { name: "A" + i });
+  assert.strictEqual(L.xpInfo(s, k).xp - base, 60 + 0 + (L.dayStatus(s, k) === "done" ? 0 : 0));
+  const id = L.extrasOn(s, k)[0].id;
+  assert.ok(L.removeExtra(s, k, id));
+  assert.strictEqual(L.extrasOn(s, k).length, 4);
+  while (L.extrasOn(s, k).length) L.removeExtra(s, k, L.extrasOn(s, k)[0].id);
+  assert.strictEqual(s.extras[k], undefined);
+});
+test("activité ponctuelle : nom obligatoire, maximum par jour, nettoyage à l'import", () => {
+  const s = L.freshState(), k = "2026-12-29";
+  assert.strictEqual(L.addExtra(s, k, { name: "   " }), null);
+  for (let i = 0; i < 10; i++) L.addExtra(s, k, { name: "x" + i });
+  assert.strictEqual(L.addExtra(s, k, { name: "de trop" }), null);
+  const bad = L.sanitizeState({ goals: [], logs: {}, extras: { "2026-12-29": [{ name: "Rando", minutes: 99999, emoji: "🥾" }, { name: "" }, 5], "nimporte": [{ name: "a" }] } });
+  assert.deepStrictEqual(Object.keys(bad.extras), ["2026-12-29"]);
+  assert.strictEqual(bad.extras["2026-12-29"].length, 1);
+  assert.strictEqual(bad.extras["2026-12-29"][0].minutes, null);
+});
+test("activité ponctuelle : export CSV, idées récentes, badge touche-à-tout", () => {
+  const s = L.freshState();
+  L.addExtra(s, "2026-12-27", { name: "Vélo", minutes: 30 });
+  L.addExtra(s, "2026-12-28", { name: "Yoga" });
+  L.addExtra(s, "2026-12-29", { name: "vélo" });
+  assert.match(L.toCSV(s), /2026-12-27;Vélo \(ponctuel\);30;min/);
+  assert.deepStrictEqual(L.recentExtras(s, 5).map((e) => e.name), ["vélo", "Yoga"]);
+  const b = L.badges(s, "2026-12-29").find((x) => x.id === "extras");
+  assert.strictEqual(b.current, 2);
+  assert.strictEqual(b.unlocked, false);
+});
+
+test("activité ponctuelle : records (plus longue, total, temps cumulé) et récap de semaine", () => {
+  const s = L.freshState();
+  assert.strictEqual(L.extraRecords(s), null);
+  L.addExtra(s, "2026-12-21", { name: "Vélo", minutes: 90 });
+  L.addExtra(s, "2026-12-22", { name: "Rando", minutes: 180 });
+  L.addExtra(s, "2026-12-22", { name: "Yoga" });
+  const r = L.extraRecords(s);
+  assert.strictEqual(r.count, 3);
+  assert.strictEqual(r.minutes, 270);
+  assert.strictEqual(r.longest.name, "Rando");
+  assert.strictEqual(r.mostInDay.n, 2);
+  assert.strictEqual(L.weekSummary(s, "2026-12-21").extras, 3);
+});
