@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "🎯 Objectif du mois atteint : {n} !": "🎯 Monatsziel erreicht: {n}!",
+    "Par rapport au mois précédent": "Im Vergleich zum Vormonat",
     "🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.": "🎯 Monatsziele, Monats- und Jahresbilanzen, Distanz in km, Serienreparatur, einfacher Modus und verschlüsselte Sicherung.",
     "Distance (km, facultatif)": "Distanz (km, optional)",
     "kilomètres": "Kilometer",

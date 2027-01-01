@@ -648,7 +648,7 @@
   });
 
   /* ---------- Nouveautés ---------- */
-  const APP_VERSION = "v21";
+  const APP_VERSION = "v22";
   const seenVersion = () => { try { return localStorage.getItem("flammesport:seen"); } catch (e) { return APP_VERSION; } };
   function renderNews() {
     const show = seenVersion() !== APP_VERSION && localStorage.getItem("flammesport:onboarded");
@@ -870,6 +870,8 @@
     const box = $("monthGoals");
     if (state.settings.simple || viewKey !== today) { box.innerHTML = ""; return; }
     const list = state.monthGoals || [];
+    if (!ui.mgSeen) ui.mgSeen = new Set(list.filter((g) => L.monthGoalProgress(state, g, today).done).map((g) => g.id + today.slice(0, 7)));
+    list.forEach((g) => { const key = g.id + today.slice(0, 7); if (L.monthGoalProgress(state, g, today).done && !ui.mgSeen.has(key)) { ui.mgSeen.add(key); confetti(120); toast(t("🎯 Objectif du mois atteint : {n} !", { n: g.name })); } });
     const rows = list.map((g) => {
       const p = L.monthGoalProgress(state, g, today), gg = g.goalId && state.goals.find((x) => x.id === g.goalId), unit = gg ? gg.unit || "" : METRIC_UNIT()[g.metric];
       return `<div class="mg-row"><div class="mg-head"><span>${esc(g.emoji)} <b>${esc(g.name)}</b></span><span class="mg-val">${num1(p.value)} / ${num1(g.target)} ${esc(unit)}${p.done ? " ✅" : ""}</span><button type="button" class="btn btn-ghost small" data-mgdel="${esc(g.id)}" aria-label="${esc(t("Supprimer {name}", { name: g.name }))}">✕</button></div>
@@ -930,6 +932,11 @@
     const mh = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${pad2(m % 60)}` : `${m} min`);
     const line = (a, b) => `<div class="recap-row"><span>${a}</span><b>${b}</b></div>`;
     let rows = line(t("Journées validées"), `${r.done} / ${r.planned}`);
+    if (repUi.mode === "month") {
+      const [py, pm] = (repUi.ym || today.slice(0, 7)).split("-").map(Number), pd = new Date(py, pm - 2, 1), pym = pd.getFullYear() + "-" + pad2(pd.getMonth() + 1);
+      const prev = L.periodReport(state, pym + "-01", pym + "-" + pad2(new Date(py, pm - 1, 0).getDate()));
+      if (prev.planned) { const d = r.done - prev.done; rows += line(t("Par rapport au mois précédent"), (d > 0 ? "+" : "") + d + " " + tn(Math.abs(d), "jour", "jours")); }
+    }
     r.goals.forEach((g) => { rows += line(`${esc(g.emoji)} ${esc(g.name)}`, `${fmt(g.value)} ${esc(g.unit || "")}`); });
     if (r.extras.count) rows += line(`🎒 ${t("Activités ponctuelles")}`, [r.extras.count, r.extras.minutes ? mh(r.extras.minutes) : "", r.extras.km ? num1(r.extras.km) + " km" : "", r.extras.lengths ? r.extras.lengths + " " + tn(r.extras.lengths, "longueur", "longueurs") : ""].filter(Boolean).join(" · "));
     if (r.weight && r.weight.n > 1) rows += line(`⚖️ ${t("Poids")}`, `${wTxt(r.weight.first)} → ${wTxt(r.weight.last)}`);

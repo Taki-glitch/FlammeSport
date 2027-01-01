@@ -21,6 +21,8 @@
   const DICTS = {};
 
   const EN = {
+    "🎯 Objectif du mois atteint : {n} !": "🎯 Monthly goal reached: {n}!",
+    "Par rapport au mois précédent": "Compared with last month",
     "🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.": "🎯 Monthly goals, month and year reviews, distance in km, streak repair, simple mode and encrypted backup.",
     "Distance (km, facultatif)": "Distance (km, optional)",
     "kilomètres": "kilometres",
