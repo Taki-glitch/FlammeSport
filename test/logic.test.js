@@ -1311,3 +1311,19 @@ test("v22 objectifs liés : un ajout quotidien compte pour la semaine et le mois
   assert.strictEqual(back.goals[0].weekTarget, 10);
   assert.strictEqual(back.goals[0].monthTarget, 50);
 });
+
+test("v24 objectif hebdomadaire lié à l'exercice quotidien", () => {
+  const s = L.freshState();
+  s.goals = [daily("Course", 3, { unit: "km" }), L.makeGoal({ id: "w", name: "Course de la semaine", unit: "km", target: 10, mode: "weekly" })];
+  s.goals[0].name = "Course";
+  assert.ok(L.autoLinkWeekly(s));
+  assert.strictEqual(s.goals[1].linkId, "Course");
+  L.setValue(s, "2026-12-14", "Course", 4);
+  L.setValue(s, "2026-12-16", "w", 1);
+  assert.strictEqual(L.weekValue(s, "2026-12-16", "w"), 5);
+  assert.strictEqual(L.monthValue(s, "2026-12-16", "w"), 5);
+  const p = L.linkedProgress(s, s.goals[0], "2026-12-16");
+  assert.strictEqual(p[0].target, 10);
+  const back = L.sanitizeState(JSON.parse(JSON.stringify(s)));
+  assert.strictEqual(back.goals[1].linkId, "Course");
+});

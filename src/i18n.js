@@ -21,6 +21,8 @@
   const DICTS = {};
 
   const EN = {
+    "Lié à l'exercice quotidien": "Linked to the daily exercise",
+    "Ce que tu saisis chaque jour pour cet exercice compte aussi pour cet objectif de la semaine.": "What you log each day for this exercise also counts toward this weekly goal.",
     "Semaine": "Week",
     "Objectif / semaine (facultatif)": "Weekly target (optional)",
     "Objectif / mois (facultatif)": "Monthly target (optional)",

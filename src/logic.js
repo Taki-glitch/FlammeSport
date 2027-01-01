@@ -219,24 +219,40 @@
   }
 
   /** Total d'un objectif sur la semaine (lundi → dimanche) contenant `key`. */
+  /** Lie automatiquement les objectifs hebdomadaires sans lien à l'exercice quotidien dont le nom est contenu dans le leur (ex. « Course de la semaine » → « Course »). */
+  function autoLinkWeekly(state) {
+    let changed = false;
+    for (const w of state.goals) {
+      if (w.mode !== "weekly" || w.linkId || w.linkAuto) continue;
+      w.linkAuto = true;
+      const n = w.name.toLowerCase();
+      const d = state.goals.find((x) => x.mode !== "weekly" && !x.archivedOn && n.includes(x.name.trim().toLowerCase()) && x.name.trim().length >= 3);
+      if (d) { w.linkId = d.id; changed = true; }
+    }
+    return changed;
+  }
+  /** Exercice quotidien auquel un objectif hebdomadaire est lié (ses saisies comptent aussi pour la semaine). */
+  const linkedId = (state, goalId) => { const g = state.goals.find((x) => x.id === goalId); return g && g.mode === "weekly" && g.linkId && g.linkId !== goalId ? g.linkId : ""; };
   function weekValue(state, key, goalId) {
-    const start = weekStart(key);
+    const start = weekStart(key), lid = linkedId(state, goalId);
     let sum = 0;
-    for (let i = 0; i < 7; i++) sum += getValue(state, addDays(start, i), goalId);
+    for (let i = 0; i < 7; i++) sum += getValue(state, addDays(start, i), goalId) + (lid ? getValue(state, addDays(start, i), lid) : 0);
     return Math.round(sum * 100) / 100;
   }
   /** Total d'un exercice sur le mois de `key` (toutes les saisies du mois comptent). */
   function monthValue(state, key, goalId) {
-    const ym = key.slice(0, 7);
+    const ym = key.slice(0, 7), lid = linkedId(state, goalId);
     let sum = 0;
-    for (const [k, logs] of Object.entries(state.logs || {})) if (k.slice(0, 7) === ym) sum += Number((logs || {})[goalId]) || 0;
+    for (const [k, logs] of Object.entries(state.logs || {})) if (k.slice(0, 7) === ym) sum += (Number((logs || {})[goalId]) || 0) + (lid ? Number((logs || {})[lid]) || 0 : 0);
     return Math.round(sum * 100) / 100;
   }
   /** Objectifs liés d'un exercice quotidien : ce qui est saisi chaque jour compte aussi pour la semaine et le mois. */
   function linkedProgress(state, goal, key) {
     const out = [];
     if (goal.mode === "weekly") return out;
-    if (goal.weekTarget > 0) { const v = weekValue(state, key, goal.id); out.push({ kind: "week", value: v, target: goal.weekTarget, pct: Math.min(100, Math.round((v / goal.weekTarget) * 100)), done: v >= goal.weekTarget }); }
+    const wl = state.goals.find((x) => x.mode === "weekly" && x.linkId === goal.id && isActive(x, key));
+    const wt = goal.weekTarget > 0 ? goal.weekTarget : wl ? targetOn(wl, key) : 0;
+    if (wt > 0) { const v = weekValue(state, key, goal.id); out.push({ kind: "week", value: v, target: wt, pct: Math.min(100, Math.round((v / wt) * 100)), done: v >= wt }); }
     if (goal.monthTarget > 0) { const v = monthValue(state, key, goal.id); out.push({ kind: "month", value: v, target: goal.monthTarget, pct: Math.min(100, Math.round((v / goal.monthTarget) * 100)), done: v >= goal.monthTarget }); }
     return out;
   }
@@ -719,6 +735,7 @@
         createdOn: cleanKey(g.createdOn, EPOCH),
         history,
       };
+      if (out.mode === "weekly") { out.linkId = String(g.linkId || "").slice(0, 60); out.linkAuto = !!g.linkAuto; }
       const arch = cleanKey(g.archivedOn, null);
       const sugg = cleanKey(g.suggestAfter, null);
       if (arch) out.archivedOn = arch;
@@ -1598,7 +1615,7 @@
     pauseOn, startPause, endPause, removePause,
     programTargets, startProgram, programInfo, leaveProgram, milestoneCrossed,
     goalsFor, weeklyGoals,
-    getValue, setValue, addValue, isGoalDone, weekValue, monthValue, linkedProgress, isWeeklyDone, totalValue, weeklyTotals,
+    getValue, setValue, addValue, isGoalDone, weekValue, monthValue, linkedProgress, autoLinkWeekly, isWeeklyDone, totalValue, weeklyTotals,
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
