@@ -74,6 +74,8 @@
       unit: o.unit === undefined ? "rép." : o.unit,
       step: o.step || 1,
       mode: o.mode === "weekly" ? "weekly" : "daily",
+      weekTarget: 0,
+      monthTarget: 0,
       createdOn: createdOn || EPOCH,
       history: [{ from: EPOCH, target: o.target || 1, days: (o.days || ALL_DAYS).slice() }],
     };
@@ -222,6 +224,21 @@
     let sum = 0;
     for (let i = 0; i < 7; i++) sum += getValue(state, addDays(start, i), goalId);
     return Math.round(sum * 100) / 100;
+  }
+  /** Total d'un exercice sur le mois de `key` (toutes les saisies du mois comptent). */
+  function monthValue(state, key, goalId) {
+    const ym = key.slice(0, 7);
+    let sum = 0;
+    for (const [k, logs] of Object.entries(state.logs || {})) if (k.slice(0, 7) === ym) sum += Number((logs || {})[goalId]) || 0;
+    return Math.round(sum * 100) / 100;
+  }
+  /** Objectifs liés d'un exercice quotidien : ce qui est saisi chaque jour compte aussi pour la semaine et le mois. */
+  function linkedProgress(state, goal, key) {
+    const out = [];
+    if (goal.mode === "weekly") return out;
+    if (goal.weekTarget > 0) { const v = weekValue(state, key, goal.id); out.push({ kind: "week", value: v, target: goal.weekTarget, pct: Math.min(100, Math.round((v / goal.weekTarget) * 100)), done: v >= goal.weekTarget }); }
+    if (goal.monthTarget > 0) { const v = monthValue(state, key, goal.id); out.push({ kind: "month", value: v, target: goal.monthTarget, pct: Math.min(100, Math.round((v / goal.monthTarget) * 100)), done: v >= goal.monthTarget }); }
+    return out;
   }
   function isWeeklyDone(state, key, goal) {
     return weekValue(state, key, goal.id) >= targetOn(goal, key);
@@ -689,8 +706,11 @@
           return e;
         })
         .sort((a, b) => (a.from < b.from ? -1 : 1));
+      const cleanT = (x) => { const n = Number(x); return n > 0 && n <= 100000 ? Math.round(n * 100) / 100 : 0; };
       const out = {
         id: String(g.id),
+        weekTarget: cleanT(g.weekTarget),
+        monthTarget: cleanT(g.monthTarget),
         name: String(g.name || "Exercice").slice(0, 40),
         emoji: firstGrapheme(g.emoji, "⭐"),
         unit: String(g.unit === undefined ? "" : g.unit).slice(0, 10),
@@ -1578,7 +1598,7 @@
     pauseOn, startPause, endPause, removePause,
     programTargets, startProgram, programInfo, leaveProgram, milestoneCrossed,
     goalsFor, weeklyGoals,
-    getValue, setValue, addValue, isGoalDone, weekValue, isWeeklyDone, totalValue, weeklyTotals,
+    getValue, setValue, addValue, isGoalDone, weekValue, monthValue, linkedProgress, isWeeklyDone, totalValue, weeklyTotals,
     dayStatus, dayStatusWith, simulate, currentStreak, bestStreak, totalDoneDays, lastDays, monthGrid,
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,

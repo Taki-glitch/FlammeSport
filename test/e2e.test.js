@@ -1388,3 +1388,21 @@ test("v21 : export chiffré puis import avec mauvais puis bon mot de passe", asy
   await page.waitForFunction(() => !document.querySelector("#encDlg").open);
   assert.deepStrictEqual(errors, []);
 });
+
+test("v22 : objectifs de la semaine et du mois liés à l'exercice", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v22"));
+  await seedOne(page, ["2026-12-14"]);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("flammesport:v1"));
+    s.goals[0].weekTarget = 100; s.goals[0].monthTarget = 500;
+    localStorage.setItem("flammesport:v1", JSON.stringify(s));
+  });
+  await page.reload();
+  const txt = await page.locator("#goals").innerText();
+  assert.match(txt, /Semaine : 10 \/ 100/);
+  assert.match(txt, /Mois : 10 \/ 500/);
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});
