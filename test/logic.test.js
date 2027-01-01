@@ -1296,3 +1296,18 @@ test("v21 objectif du mois lié à un objectif quotidien (course)", () => {
   assert.strictEqual(p.value, 20.5);
   assert.strictEqual(p.pct, 41);
 });
+
+test("v22 objectifs liés : un ajout quotidien compte pour la semaine et le mois", () => {
+  const s = L.freshState();
+  s.goals = [daily("run", 3, { unit: "km" })];
+  s.goals[0].weekTarget = 10;
+  s.goals[0].monthTarget = 50;
+  L.setValue(s, "2026-12-14", "run", 4); // lundi
+  L.setValue(s, "2026-12-16", "run", 3);
+  L.setValue(s, "2026-12-02", "run", 5);
+  const p = L.linkedProgress(s, s.goals[0], "2026-12-16");
+  assert.deepStrictEqual(p.map((x) => [x.kind, x.value, x.pct]), [["week", 7, 70], ["month", 12, 24]]);
+  const back = L.sanitizeState(JSON.parse(JSON.stringify(s)));
+  assert.strictEqual(back.goals[0].weekTarget, 10);
+  assert.strictEqual(back.goals[0].monthTarget, 50);
+});

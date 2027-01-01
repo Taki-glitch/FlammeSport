@@ -2,6 +2,10 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Semaine": "Woche",
+    "Objectif / semaine (facultatif)": "Ziel / Woche (optional)",
+    "Objectif / mois (facultatif)": "Ziel / Monat (optional)",
+    "Ce que tu saisis chaque jour compte aussi pour la semaine et le mois.": "Was du täglich einträgst, zählt auch für die Woche und den Monat.",
     "🎯 Objectif du mois atteint : {n} !": "🎯 Monatsziel erreicht: {n}!",
     "Par rapport au mois précédent": "Im Vergleich zum Vormonat",
     "🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.": "🎯 Monatsziele, Monats- und Jahresbilanzen, Distanz in km, Serienreparatur, einfacher Modus und verschlüsselte Sicherung.",

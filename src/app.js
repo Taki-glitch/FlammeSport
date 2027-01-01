@@ -648,7 +648,7 @@
   });
 
   /* ---------- Nouveautés ---------- */
-  const APP_VERSION = "v22";
+  const APP_VERSION = "v23";
   const seenVersion = () => { try { return localStorage.getItem("flammesport:seen"); } catch (e) { return APP_VERSION; } };
   function renderNews() {
     const show = seenVersion() !== APP_VERSION && localStorage.getItem("flammesport:onboarded");
@@ -1108,6 +1108,7 @@
         ${done ? `<div class="card-check" role="img" aria-label="${esc(t("objectif atteint"))}">✅</div>` : ""}
       </div>
       <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${Math.min(v, target)}"><i style="width:${pct}%"></i></div>
+      ${weekly ? "" : L.linkedProgress(state, g, key).map((p) => `<div class="linked"><span>${p.kind === "week" ? t("Semaine") : t("Mois")} : ${fmt(p.value)} / ${fmt(p.target)} ${esc(g.unit)}${p.done ? " ✅" : ""}</span><div class="bar thin" role="progressbar" aria-label="${esc(g.name + " · " + (p.kind === "week" ? t("Semaine") : t("Mois")))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div></div>`).join("")}
       <div class="actions">
         <button class="btn btn-ghost" data-act="minus" aria-label="${esc(t("Retirer {n} {unit} à {name}", { n: fmt(step), unit: g.unit, name: g.name }))}">−${fmt(step)}</button>
         <button class="btn btn-orange" data-act="plus" aria-label="${esc(t("Ajouter {n} {unit} à {name}", { n: fmt(step), unit: g.unit, name: g.name }))}">${plusLabel}</button>
@@ -1653,6 +1654,9 @@
           <label>${t("Pas du bouton +")}<input data-f="step" type="number" inputmode="decimal" min="0.1" step="any" value="${g.step}" ${c.sets ? "readonly" : ""}></label>
         </div>
         ${weekly ? "" : `
+        <div class="grid"><label>${t("Objectif / semaine (facultatif)")}<input data-f="weekTarget" type="number" inputmode="decimal" min="0" step="any" value="${g.weekTarget || ""}"></label>
+          <label>${t("Objectif / mois (facultatif)")}<input data-f="monthTarget" type="number" inputmode="decimal" min="0" step="any" value="${g.monthTarget || ""}"></label></div>
+        <p class="hint">${t("Ce que tu saisis chaque jour compte aussi pour la semaine et le mois.")}</p>
         <label class="check"><input type="checkbox" data-f="setsOn" ${c.sets ? "checked" : ""}><span>${t("Séries × répétitions")}</span></label>
         ${c.sets ? `<div class="grid"><label>${t("Séries")}<input data-f="sets" type="number" inputmode="numeric" min="1" max="20" step="1" value="${c.sets}"></label>
           <label>${t("Répétitions")}<input data-f="reps" type="number" inputmode="numeric" min="1" step="1" value="${c.reps}"></label></div>` : ""}
@@ -1819,6 +1823,7 @@
         box.querySelector('[data-f="target"]').value = L.cfg(g, today).target;
       }
     }
+    else if (f === "weekTarget" || f === "monthTarget") { const n = parseFloat(el.value); g[f] = n > 0 ? n : 0; }
     else if (f === "step") { const n = parseFloat(el.value); if (n > 0) g.step = n; }
     else g[f] = el.value;
     save();

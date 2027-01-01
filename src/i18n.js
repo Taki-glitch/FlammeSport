@@ -21,6 +21,10 @@
   const DICTS = {};
 
   const EN = {
+    "Semaine": "Week",
+    "Objectif / semaine (facultatif)": "Weekly target (optional)",
+    "Objectif / mois (facultatif)": "Monthly target (optional)",
+    "Ce que tu saisis chaque jour compte aussi pour la semaine et le mois.": "What you log each day also counts toward the week and the month.",
     "🎯 Objectif du mois atteint : {n} !": "🎯 Monthly goal reached: {n}!",
     "Par rapport au mois précédent": "Compared with last month",
     "🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.": "🎯 Monthly goals, month and year reviews, distance in km, streak repair, simple mode and encrypted backup.",
