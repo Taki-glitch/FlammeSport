@@ -648,7 +648,7 @@
   });
 
   /* ---------- Nouveautés ---------- */
-  const APP_VERSION = "v19";
+  const APP_VERSION = "v21";
   const seenVersion = () => { try { return localStorage.getItem("flammesport:seen"); } catch (e) { return APP_VERSION; } };
   function renderNews() {
     const show = seenVersion() !== APP_VERSION && localStorage.getItem("flammesport:onboarded");
@@ -698,6 +698,25 @@
     const nb = $("tabsList").querySelector(`[data-tabmove="${b.dataset.tabmove}"][data-dir="${b.dataset.dir}"]:not([disabled])`) || $("tabsList").querySelector(`[data-tabmove="${b.dataset.tabmove}"]:not([disabled])`);
     if (nb) nb.focus();
   });
+  /* Réglages repliables : chaque <h3> devient un <details> (le premier reste ouvert) */
+  (function foldSettings() {
+    const box = $("settings");
+    const heads = Array.from(box.children).filter((c) => c.tagName === "H3");
+    heads.forEach((h, i) => {
+      const det = document.createElement("details");
+      det.className = "set-sec";
+      if (i === 0) det.open = true;
+      const sum = document.createElement("summary");
+      sum.innerHTML = h.innerHTML;
+      if (h.hasAttribute("data-t")) sum.setAttribute("data-t", "");
+      h.before(det);
+      det.appendChild(sum);
+      let n = h.nextSibling;
+      h.remove();
+      while (n && !(n.nodeType === 1 && (n.tagName === "H3" || n.tagName === "DETAILS"))) { const nx = n.nextSibling; det.appendChild(n); n = nx; }
+    });
+  })();
+  $("simpleOn").addEventListener("change", (e) => { state.settings.simple = e.target.checked; save(); render(); });
   $("summaryOn").addEventListener("change", (e) => { state.settings.summary = e.target.checked; save(); renderSummary(); });
 
   /* Résumé du jour (écran d'accueil) */
@@ -720,7 +739,7 @@
       const best = Math.max(...infos.map((i) => i.elapsed));
       go("fasting", "🚫", t("Défis"), `${state.challenges.length}`, `⏱ ${chDur(best)}`, "chall-tile");
     }
-    box.hidden = !(s.summary && viewKey === today && tiles.length);
+    box.hidden = !(s.summary && !s.simple && viewKey === today && tiles.length);
     box.innerHTML = box.hidden ? "" : `<div class="sum-grid" role="group" aria-label="${esc(t("Résumé du jour"))}">${tiles.join("")}</div>`;
   }
   $("summary").addEventListener("click", (e) => {
@@ -739,6 +758,7 @@
     renderBanner();
     renderToday();
     renderSummary();
+    renderRepair();
     renderNews();
     renderCalendar();
     renderStatsTab();
@@ -793,7 +813,7 @@
     const box = $("extras");
     if (viewKey > today) { box.innerHTML = ""; return; }
     const list = L.extrasOn(state, viewKey);
-    const rows = list.map((e) => `<div class="extra-row"><span>${esc(e.emoji)} <b>${esc(e.name)}</b>${e.minutes ? ` · ${e.minutes} min` : ""}${e.lengths ? ` · ${e.lengths} ${tn(e.lengths, "longueur", "longueurs")} (${(e.lengths * L.POOL_M).toLocaleString(I.locale)} m)` : ""}</span><span class="extra-btns"><button type="button" class="btn btn-ghost small" data-xedit="${esc(e.id)}" aria-label="${esc(t("Modifier {name}", { name: e.name }))}">✎</button><button type="button" class="btn btn-ghost small" data-xdel="${esc(e.id)}" aria-label="${esc(t("Supprimer {name}", { name: e.name }))}">✕</button></span></div>`).join("");
+    const rows = list.map((e) => `<div class="extra-row"><span>${esc(e.emoji)} <b>${esc(e.name)}</b>${e.minutes ? ` · ${e.minutes} min` : ""}${e.km ? ` · ${num1(e.km)} km` : ""}${e.lengths ? ` · ${e.lengths} ${tn(e.lengths, "longueur", "longueurs")} (${(e.lengths * L.POOL_M).toLocaleString(I.locale)} m)` : ""}</span><span class="extra-btns"><button type="button" class="btn btn-ghost small" data-xedit="${esc(e.id)}" aria-label="${esc(t("Modifier {name}", { name: e.name }))}">✎</button><button type="button" class="btn btn-ghost small" data-xdel="${esc(e.id)}" aria-label="${esc(t("Supprimer {name}", { name: e.name }))}">✕</button></span></div>`).join("");
     const ed = ui.extraEdit && list.find((x) => x.id === ui.extraEdit);
     if (!ed) ui.extraEdit = null;
     const ideas = L.recentExtras(state, 6).map((r) => [r.emoji, r.name]);
@@ -803,6 +823,7 @@
         <div class="body-grid">
           <label><span>${t("Activité")}</span><input type="text" id="xName" maxlength="30" autocomplete="off" required value="${ed ? esc(ed.name) : ""}"></label>
           <label><span>${t("Durée (min, facultatif)")}</span><input type="number" id="xMin" min="1" max="1440" step="1" inputmode="numeric" value="${ed && ed.minutes ? ed.minutes : ""}"></label>
+          <label><span>${t("Distance (km, facultatif)")}</span><input type="number" id="xKm" min="0.1" max="1000" step="0.1" inputmode="decimal" value="${ed && ed.km ? ed.km : ""}"></label>
           <label><span>${t("Longueurs de 25 m (natation, facultatif)")}</span><input type="number" id="xLen" min="1" max="1000" step="1" inputmode="numeric" value="${ed && ed.lengths ? ed.lengths : ""}"></label>
         </div>
         <p class="hint" id="xLenHint" aria-live="polite"></p>
@@ -829,17 +850,123 @@
   $("extras").addEventListener("submit", (e) => {
     e.preventDefault();
     if (ui.extraEdit) {
-      const ok = L.updateExtra(state, viewKey, ui.extraEdit, { name: $("xName").value, emoji: $("xEmoji").value, minutes: $("xMin").value, lengths: $("xLen").value });
+      const ok = L.updateExtra(state, viewKey, ui.extraEdit, { name: $("xName").value, emoji: $("xEmoji").value, minutes: $("xMin").value, lengths: $("xLen").value, km: $("xKm").value });
       ui.extraOpen = false; ui.extraEdit = null;
       if (ok) { save(); render(); toast(t("Activité modifiée")); } else renderExtras();
       return;
     }
     const was = L.dayStatus(state, viewKey) === "done", before = L.xpInfo(state, today).level;
-    const added = L.addExtra(state, viewKey, { name: $("xName").value, emoji: $("xEmoji").value, minutes: $("xMin").value, lengths: $("xLen").value });
+    const added = L.addExtra(state, viewKey, { name: $("xName").value, emoji: $("xEmoji").value, minutes: $("xMin").value, lengths: $("xLen").value, km: $("xKm").value });
     if (!added) { toast(t("Impossible d'ajouter cette activité")); return; }
     ui.extraOpen = false; save(); render();
     if (!was) { confetti(160); chime("day"); buzz([30, 40, 30]); }
     toast(t("{emoji} {name} ajouté · +20 XP", { emoji: added.emoji, name: added.name }) + (L.xpInfo(state, today).level > before ? " · " + t("Niveau supérieur !") : ""));
+  });
+
+  /* ----- Objectifs du mois (sur les activités ponctuelles) ----- */
+  const METRIC_LABEL = () => ({ km: t("kilomètres"), min: t("minutes"), lengths: t("longueurs de 25 m"), count: t("activités") });
+  const METRIC_UNIT = () => ({ km: "km", min: "min", lengths: t("longueurs"), count: t("activités") });
+  function renderMonthGoals() {
+    const box = $("monthGoals");
+    if (state.settings.simple || viewKey !== today) { box.innerHTML = ""; return; }
+    const list = state.monthGoals || [];
+    const rows = list.map((g) => {
+      const p = L.monthGoalProgress(state, g, today);
+      return `<div class="mg-row"><div class="mg-head"><span>${esc(g.emoji)} <b>${esc(g.name)}</b></span><span class="mg-val">${num1(p.value)} / ${num1(g.target)} ${esc(METRIC_UNIT()[g.metric])}${p.done ? " ✅" : ""}</span><button type="button" class="btn btn-ghost small" data-mgdel="${esc(g.id)}" aria-label="${esc(t("Supprimer {name}", { name: g.name }))}">✕</button></div>
+        <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div></div>`;
+    }).join("");
+    const form = ui.mgOpen ? `<form id="mgForm" class="extra-form">
+        <div class="body-grid">
+          <label><span>${t("Nom de l'objectif")}</span><input type="text" id="mgName" maxlength="30" required placeholder="${esc(t("100 km de vélo"))}"></label>
+          <label><span>${t("Objectif")}</span><input type="number" id="mgTarget" min="1" max="100000" step="0.1" inputmode="decimal" required></label>
+          <label><span>${t("Mesuré en")}</span><select id="mgMetric">${L.MONTH_METRICS.map((m) => `<option value="${m}">${esc(METRIC_LABEL()[m])}</option>`).join("")}</select></label>
+          <label><span>${t("Seulement les activités contenant (facultatif)")}</span><input type="text" id="mgMatch" maxlength="30" placeholder="${esc(t("Vélo"))}"></label>
+        </div>
+        <label class="field-inline"><span>${t("Emoji")}</span><input type="text" id="mgEmoji" maxlength="4" value="🎯" size="3"></label>
+        <div class="row"><button type="submit" class="btn btn-primary">${t("Ajouter")}</button><button type="button" class="btn btn-ghost" id="mgCancel">${t("Annuler")}</button></div>
+      </form>` : (list.length < 6 ? `<button type="button" class="btn btn-secondary btn-block" id="mgOpen">+ ${t("Objectif du mois")}</button>` : "");
+    box.innerHTML = `<h3 class="sub-title">${t("🎯 Objectifs du mois")}</h3><div class="card">${rows}${list.length ? "" : `<p class="hint">${t("Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec tes activités ponctuelles, et repart de zéro chaque mois.")}</p>`}${form}</div>`;
+  }
+  $("monthGoals").addEventListener("click", (e) => {
+    if (e.target.closest("#mgOpen")) { ui.mgOpen = true; renderMonthGoals(); $("mgName").focus(); return; }
+    if (e.target.closest("#mgCancel")) { ui.mgOpen = false; renderMonthGoals(); return; }
+    const del = e.target.closest("[data-mgdel]");
+    if (del && confirm(t("Supprimer cet objectif du mois ?"))) { L.removeMonthGoal(state, del.dataset.mgdel); save(); renderMonthGoals(); }
+  });
+  $("monthGoals").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const g = L.addMonthGoal(state, { name: $("mgName").value, target: $("mgTarget").value, metric: $("mgMetric").value, match: $("mgMatch").value, emoji: $("mgEmoji").value });
+    if (!g) { toast(t("Objectif non valide")); return; }
+    ui.mgOpen = false; save(); renderMonthGoals(); toast(t("Objectif du mois ajouté 🎯"));
+  });
+
+  /* ----- Réparer la série (1 fois par mois) ----- */
+  function renderRepair() {
+    const r = L.repairInfo(state, today), box = $("repairBanner");
+    if (!r.candidate) { box.innerHTML = ""; return; }
+    box.innerHTML = `<div class="card repair-card"><span>🔧 ${r.can ? t("Ta série de {n} jours s'est arrêtée le {d}. Tu peux la réparer (1 fois par mois).", { n: r.candidate.run, d: shortDate(r.candidate.key) }) : t("Réparation de série déjà utilisée ce mois-ci.")}</span>${r.can ? `<button type="button" class="btn btn-secondary small" id="repairBtn">${t("Réparer")}</button>` : ""}</div>`;
+  }
+  $("repairBanner").addEventListener("click", (e) => {
+    if (!e.target.closest("#repairBtn")) return;
+    if (!confirm(t("Réparer ta série ? Le jour manqué est comblé, mais tu n'auras plus de réparation avant le mois prochain."))) return;
+    if (L.repairStreak(state, today)) { save(); render(); confetti(120); toast(t("Série réparée 🔧")); }
+  });
+
+  /* ----- Bilans du mois et de l'année ----- */
+  const repUi = { mode: "month", ym: null, year: null };
+  const monthName = (ym) => new Date(ym + "-01T12:00:00").toLocaleDateString(I.locale, { month: "long", year: "numeric" });
+  function reportData() {
+    if (repUi.mode === "month") {
+      const ym = repUi.ym || today.slice(0, 7), [y, m] = ym.split("-").map(Number);
+      const last = ym + "-" + String(new Date(y, m, 0).getDate()).padStart(2, "0");
+      const r = L.periodReport(state, ym + "-01", last < today ? last : today);
+      return { r, title: monthName(ym), ym };
+    }
+    const y = repUi.year || Number(today.slice(0, 4));
+    return { r: L.periodReport(state, y + "-01-01", y + "-12-31" < today ? y + "-12-31" : today), title: String(y), year: y };
+  }
+  function renderReport() {
+    const box = $("report"), { r, title, year } = reportData();
+    const mh = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${pad2(m % 60)}` : `${m} min`);
+    const line = (a, b) => `<div class="recap-row"><span>${a}</span><b>${b}</b></div>`;
+    let rows = line(t("Journées validées"), `${r.done} / ${r.planned}`);
+    r.goals.forEach((g) => { rows += line(`${esc(g.emoji)} ${esc(g.name)}`, `${fmt(g.value)} ${esc(g.unit || "")}`); });
+    if (r.extras.count) rows += line(`🎒 ${t("Activités ponctuelles")}`, [r.extras.count, r.extras.minutes ? mh(r.extras.minutes) : "", r.extras.km ? num1(r.extras.km) + " km" : "", r.extras.lengths ? r.extras.lengths + " " + tn(r.extras.lengths, "longueur", "longueurs") : ""].filter(Boolean).join(" · "));
+    if (r.weight && r.weight.n > 1) rows += line(`⚖️ ${t("Poids")}`, `${wTxt(r.weight.first)} → ${wTxt(r.weight.last)}`);
+    if (r.waterAvg) rows += line(`💧 ${t("Eau (moyenne)")}`, `${(r.waterAvg / 1000).toLocaleString(I.locale, { maximumFractionDigits: 2 })} L`);
+    if (r.sleepAvg) rows += line(`😴 ${t("Sommeil (moyenne)")}`, hTxt(r.sleepAvg));
+    if (r.fasts) rows += line(`⏳ ${t("Jeûnes")}`, String(r.fasts));
+    let chart = "";
+    if (year) {
+      const ms = L.yearMonths(state, year), W = 320, H = 90, bw = 20;
+      chart = `<svg class="wchart" viewBox="0 0 ${W} ${H + 16}" role="img" aria-label="${esc(t("Journées validées par mois"))}">${ms.map((m, i) => { const h = m.planned ? Math.round((m.done / m.planned) * H) : 0, x = 6 + i * 26; return `<rect x="${x}" y="${H - h}" width="${bw}" height="${Math.max(h, 1)}" rx="3" fill="var(--green)"><title>${esc(new Date(year, i, 1).toLocaleDateString(I.locale, { month: "long" }))} : ${m.done}</title></rect><text x="${x + bw / 2}" y="${H + 12}" text-anchor="middle" font-size="9" fill="currentColor">${esc(new Date(year, i, 1).toLocaleDateString(I.locale, { month: "narrow" }))}</text>`; }).join("")}</svg>`;
+    }
+    box.innerHTML = `<h3 class="sub-title">${t("📆 Bilans")}</h3><div class="card report-card">
+      <div class="seg" role="group" aria-label="${esc(t("Période"))}"><button type="button" class="${repUi.mode === "month" ? "on" : ""}" data-rmode="month" aria-pressed="${repUi.mode === "month"}">${t("Mois")}</button><button type="button" class="${repUi.mode === "year" ? "on" : ""}" data-rmode="year" aria-pressed="${repUi.mode === "year"}">${t("Année")}</button></div>
+      <div class="report-nav"><button type="button" class="btn btn-ghost small" data-rnav="-1" aria-label="${esc(t("Période précédente"))}">◀</button><b>${esc(title)}</b><button type="button" class="btn btn-ghost small" data-rnav="1" aria-label="${esc(t("Période suivante"))}">▶</button></div>
+      ${chart}${rows}<button type="button" class="btn btn-secondary btn-block" id="reportShare">📤 ${t("Partager")}</button></div>`;
+  }
+  $("report").addEventListener("click", (e) => {
+    const m = e.target.closest("[data-rmode]"), n = e.target.closest("[data-rnav]");
+    if (m) { repUi.mode = m.dataset.rmode; renderReport(); return; }
+    if (n) {
+      const d = Number(n.dataset.rnav);
+      if (repUi.mode === "month") { const [y, mo] = (repUi.ym || today.slice(0, 7)).split("-").map(Number), dt = new Date(y, mo - 1 + d, 1); repUi.ym = dt.getFullYear() + "-" + pad2(dt.getMonth() + 1); }
+      else repUi.year = (repUi.year || Number(today.slice(0, 4))) + d;
+      renderReport(); return;
+    }
+    if (!e.target.closest("#reportShare")) return;
+    const { r, title } = reportData(), [c, ctx] = posterCanvas("#ff9600", "#8a4a00");
+    ctx.font = "bold 80px sans-serif"; ctx.fillText(t("Mon bilan"), 540, 180);
+    ctx.font = "56px sans-serif"; ctx.fillText(title, 540, 260, 960);
+    ctx.font = "bold 280px sans-serif"; ctx.fillText(String(r.done), 540, 560);
+    ctx.font = "bold 60px sans-serif"; ctx.fillText(t("jours validés sur {n}", { n: r.planned }), 540, 660, 960);
+    ctx.font = "50px sans-serif";
+    const lines = r.goals.slice(0, 4).map((g) => `${g.emoji} ${g.name} : ${fmt(g.value)} ${g.unit || ""}`);
+    if (r.extras.count) lines.push(`🎒 ${t("Activités ponctuelles")} : ${r.extras.count}${r.extras.km ? " · " + num1(r.extras.km) + " km" : ""}`);
+    lines.slice(0, 6).forEach((l, i) => ctx.fillText(l, 540, 790 + i * 72, 960));
+    ctx.font = "bold 56px sans-serif"; ctx.fillText("FlammeSport", 540, 1290);
+    shareCanvas(c, "bilan-flammesport.png", t("Mon bilan FlammeSport ({p}) : {a}/{b} jours validés", { p: title, a: r.done, b: r.planned }));
   });
 
   function renderToday() {
@@ -930,6 +1057,7 @@
 
     renderNotes();
     renderExtras();
+    renderMonthGoals();
 
     // Objectifs hebdomadaires
     const weekly = L.weeklyGoals(state, viewKey);
@@ -1040,6 +1168,7 @@
   }
   function renderStatsTab() {
     renderBodyHabits();
+    renderReport();
     $("statsBig").innerHTML =
       `<div class="stat"><b>${sim.streak}</b><span>${t("série en cours 🔥")}</span></div>` +
       `<div class="stat"><b>${sim.best}</b><span>${t("record 🏆")}</span></div>` +
@@ -1063,7 +1192,7 @@
       <div class="recap-row"><span>${t("Meilleure semaine")}</span><b>${hb.bestWeek} ${tn(hb.bestWeek, "jour", "jours")}</b></div>
       ${hb.bestWeekday !== null ? `<div class="recap-row"><span>${t("Jour le plus réussi")}</span><b>${esc(dayName(hb.bestWeekday, "long"))}</b></div>` : ""}</div>` : "";
     const xr = L.extraRecords(state), hm = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${pad2(m % 60)}` : `${m} min`);
-    const extraRows = xr ? `<div class="recap-row"><span>🎒 ${t("Activités ponctuelles")}</span><b>${xr.count}${xr.minutes ? ` · ${hm(xr.minutes)}` : ""}</b></div>${xr.lengths ? `<div class="recap-row"><span>🏊 ${t("Longueurs de 25 m")}</span><b>${xr.lengths} · ${xr.meters.toLocaleString(I.locale)} m</b></div><div class="recap-row"><span>${esc(xr.bestLengths.emoji)} ${t("Record de longueurs")}</span><b>${xr.bestLengths.lengths} · ${esc(shortDate(xr.bestLengths.key))}</b></div>` : ""}${xr.longest ? `<div class="recap-row"><span>${esc(xr.longest.emoji)} ${t("Plus longue : {name}", { name: esc(xr.longest.name) })}</span><b>${hm(xr.longest.minutes)} · ${esc(shortDate(xr.longest.key))}</b></div>` : ""}` : "";
+    const extraRows = xr ? `<div class="recap-row"><span>🎒 ${t("Activités ponctuelles")}</span><b>${xr.count}${xr.minutes ? ` · ${hm(xr.minutes)}` : ""}</b></div>${xr.km ? `<div class="recap-row"><span>📏 ${t("Distance cumulée")}</span><b>${num1(xr.km)} km</b></div><div class="recap-row"><span>${esc(xr.bestKm.emoji)} ${t("Plus longue distance")}</span><b>${num1(xr.bestKm.km)} km · ${esc(shortDate(xr.bestKm.key))}</b></div>` : ""}${xr.lengths ? `<div class="recap-row"><span>🏊 ${t("Longueurs de 25 m")}</span><b>${xr.lengths} · ${xr.meters.toLocaleString(I.locale)} m</b></div><div class="recap-row"><span>${esc(xr.bestLengths.emoji)} ${t("Record de longueurs")}</span><b>${xr.bestLengths.lengths} · ${esc(shortDate(xr.bestLengths.key))}</b></div>` : ""}${xr.longest ? `<div class="recap-row"><span>${esc(xr.longest.emoji)} ${t("Plus longue : {name}", { name: esc(xr.longest.name) })}</span><b>${hm(xr.longest.minutes)} · ${esc(shortDate(xr.longest.key))}</b></div>` : ""}` : "";
     $("records").innerHTML = `<div class="card">${extraRows}${L.records(state, today).map((r) => `<div class="recap-row"><span>${esc(r.emoji)} ${esc(r.name)}</span><b>${r.best ? `${fmt(r.best.value)} ${esc(r.unit)} · ${esc(shortDate(r.best.key))}` : "—"}</b></div>`).join("") || `<p class="hint">${t("Aucun exercice pour le moment.")}</p>`}</div>`;
     $("charts").innerHTML = state.goals.filter((g) => L.isActive(g, today)).map((g) => {
       const total = L.totalValue(state, g.id);
@@ -1130,7 +1259,7 @@
     if (name === "fasting") renderFasting();
     if (name === "body") { renderBody(); renderPhotos(); }
     if (name === "today") renderSummary();
-    if (name === "stats") renderBodyHabits();
+    if (name === "stats") { renderBodyHabits(); renderReport(); }
     scrollTo(0, 0);
   }
   document.querySelector(".nav").addEventListener("click", (e) => {
@@ -1567,6 +1696,7 @@
     }).join("");
     $("flameSel").value = L.activeFlame(state, sim.best);
     $("summaryOn").checked = state.settings.summary !== false;
+    $("simpleOn").checked = !!state.settings.simple;
     renderTabsList();
     const rr = state.settings.reminders;
     $("remWaterOn").checked = rr.water.enabled; $("remWaterFrom").value = rr.water.from; $("remWaterTo").value = rr.water.to; $("remWaterEvery").value = rr.water.everyH;
@@ -1763,6 +1893,42 @@
     L.markExported(state, today); save(); renderSettings(); render();
   }
   $("exportBtn").addEventListener("click", doExport);
+
+  /* Sauvegarde chiffrée (mot de passe demandé dans une boîte de dialogue, jamais enregistré) */
+  let encMode = null, encResolve = null;
+  const askPassword = (mode) => new Promise((res) => {
+    encMode = mode; encResolve = res;
+    $("encTitle").textContent = mode === "export" ? t("🔒 Exporter chiffré") : t("🔓 Fichier chiffré");
+    $("encHint").textContent = mode === "export" ? t("Choisis un mot de passe d'au moins 6 caractères. Sans lui, le fichier est illisible et personne ne pourra le récupérer.") : t("Entre le mot de passe choisi lors de l'export.");
+    $("encPass2Row").hidden = mode !== "export"; $("encPass2").required = mode === "export";
+    $("encPass").value = ""; $("encPass2").value = ""; $("encErr").textContent = "";
+    $("encDlg").showModal(); $("encPass").focus();
+  });
+  const endEnc = (v) => { const r = encResolve; encResolve = null; if ($("encDlg").open) $("encDlg").close(); if (r) r(v); };
+  $("encCancel").addEventListener("click", () => endEnc(null));
+  $("encDlg").addEventListener("cancel", () => { if (encResolve) { const r = encResolve; encResolve = null; r(null); } });
+  $("encForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = $("encPass").value;
+    if (p.length < 6) { $("encErr").textContent = t("6 caractères au minimum."); return; }
+    if (encMode === "export" && p !== $("encPass2").value) { $("encErr").textContent = t("Les deux mots de passe sont différents."); return; }
+    endEnc(p);
+  });
+  $("exportEnc").addEventListener("click", async () => {
+    if (!Backup.available()) { toast(t("Le chiffrement n'est pas disponible ici")); return; }
+    const pass = await askPassword("export");
+    if (!pass) return;
+    const env = await Backup.encrypt(JSON.stringify(state), pass);
+    const file = new File([env], `flammesport-${today}.chiffre.json`, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); L.markExported(state, today); save(); renderSettings(); render(); return; }
+      catch (err) { if (err.name === "AbortError") return; }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+    URL.revokeObjectURL(a.href);
+    L.markExported(state, today); save(); renderSettings(); render(); toast(t("Sauvegarde chiffrée créée 🔒"));
+  });
   $("exportCsv").addEventListener("click", () => {
     const blob = new Blob(["\ufeff" + L.toCSV(state)], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -1827,7 +1993,18 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const imported = L.sanitizeState(JSON.parse(await file.text()));
+      let text = await file.text();
+      if (Backup.isEncrypted(text)) {
+        let plain = null;
+        for (let i = 0; i < 3 && plain === null; i++) {
+          const pass = await askPassword("import");
+          if (!pass) { e.target.value = ""; return; }
+          try { plain = await Backup.decrypt(text, pass); } catch (err) { toast(t("Mot de passe incorrect")); }
+        }
+        if (plain === null) { e.target.value = ""; return; }
+        text = plain;
+      }
+      const imported = L.sanitizeState(JSON.parse(text));
       if (confirm(t("Remplacer tes données actuelles par celles du fichier ?"))) {
         state = imported; save(); renderSettings(); render(); toast(t("Données importées ✅"));
       }

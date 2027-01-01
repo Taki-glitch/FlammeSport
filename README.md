@@ -144,6 +144,15 @@ Incrémente `CACHE` dans `sw.js` à chaque version : c'est ce changement qui dé
 - **Synchronisation multi-appareils** : nécessite un compte et une base de données (Supabase, Firebase…). En attendant : export / import JSON.
 - Défis entre amis / classement, import Strava ou Apple Santé : nécessitent un serveur et des comptes.
 
+## Nouveautés v21
+
+- **Mode simple** (réglages) : ne garde que le sport (masque Jeûne, Corps et le résumé). Les réglages sont maintenant en sections repliables.
+- **Bilans** du mois et de l'année (onglet Stats), partageables en image.
+- **Distance en km** sur les activités ponctuelles, avec records.
+- **Objectifs du mois** (ex. « 100 km de vélo »), avec barre de progression.
+- **Réparer la série** : une fois par mois, si elle s'est arrêtée il y a 3 jours ou moins.
+- **Export chiffré** (AES-GCM 256, mot de passe jamais enregistré ; perdu, il est irrécupérable).
+
 ## Nouveautés v20
 
 - **Longueurs de 25 m** pour les activités ponctuelles (natation) : champ facultatif avec conversion en mètres, record de longueurs et total dans les records. Les activités déjà saisies sont **modifiables** (bouton ✎).

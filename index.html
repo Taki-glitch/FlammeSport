@@ -37,6 +37,7 @@
     <section id="tab-today" class="tab" aria-label="Aujourd'hui" data-ta="aria-label">
       <div class="week" id="week" role="group" aria-label="7 derniers jours" data-ta="aria-label"></div>
       <div class="stats" id="stats"></div>
+      <div id="repairBanner"></div>
       <div id="newsBanner"></div>
       <div id="summary"></div>
       <div id="progress"></div>
@@ -55,6 +56,7 @@
       <p class="rest-msg" id="restMsg" hidden data-t>😴 Jour de repos : aucun objectif quotidien prévu.</p>
       <div id="weekly"></div>
       <div id="extras"></div>
+      <div id="monthGoals"></div>
       <div id="notes"></div>
     </section>
 
@@ -78,6 +80,7 @@
       <button class="btn btn-secondary btn-block" id="shareBtn" data-t>📤 Partager ma série</button>
       <h3 class="sub-title" data-t>📋 Récap de la semaine dernière</h3>
       <div id="recap"></div>
+      <div id="report"></div>
       <div id="habitsTitle"><h3 class="sub-title" data-t>📈 Tes habitudes</h3></div>
       <div id="habits"></div>
       <div id="bodyHabits"></div>
@@ -285,6 +288,7 @@
     </label>
 
     <h3 data-t>Onglets et accueil</h3>
+    <label class="check"><input type="checkbox" id="simpleOn"><span data-t>Mode simple (sport seulement : masque Jeûne, Corps et le résumé)</span></label>
     <button type="button" class="btn btn-secondary" id="openNews" data-t>✨ Voir les nouveautés</button>
     <label class="check"><input type="checkbox" id="summaryOn"><span data-t>Résumé du jour sur l'écran d'accueil</span></label>
     <div id="tabsList" class="tabs-list"></div>
@@ -325,9 +329,10 @@
     <p class="hint" id="exportInfo"></p>
     <div class="row">
       <button class="btn btn-secondary" id="exportBtn" data-t>Exporter</button>
+      <button class="btn btn-secondary" id="exportEnc" data-t>🔒 Exporter chiffré</button>
       <button class="btn btn-secondary" id="exportCsv" data-t>Exporter en tableur (CSV)</button>
       <label class="btn btn-secondary" for="importFile" data-t>Importer</label>
-      <input type="file" id="importFile" accept="application/json" hidden>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
     <h3 data-t>Sauvegardes automatiques</h3>
     <p class="hint" data-t>Une copie par jour est gardée sur cet appareil (7 jours). Utile si tu te trompes ou si une importation tourne mal.</p>
@@ -425,6 +430,17 @@
     <button class="btn btn-primary btn-block" id="msClose" data-t>Continuer</button>
   </dialog>
 
+  <dialog id="encDlg" aria-labelledby="encTitle">
+    <form id="encForm" method="dialog">
+      <h2 id="encTitle"></h2>
+      <p class="hint" id="encHint"></p>
+      <label class="field-inline"><span data-t>Mot de passe</span><input type="password" id="encPass" autocomplete="new-password" minlength="6" required></label>
+      <label class="field-inline" id="encPass2Row"><span data-t>Confirmer le mot de passe</span><input type="password" id="encPass2" autocomplete="new-password"></label>
+      <p class="hint" id="encErr" role="alert"></p>
+      <div class="row"><button type="submit" class="btn btn-primary" id="encOk" data-t>Valider</button><button type="button" class="btn btn-ghost" id="encCancel" data-t>Annuler</button></div>
+    </form>
+  </dialog>
+
   <dialog id="photoView" aria-labelledby="pvTitle">
     <h2 id="pvTitle"></h2>
     <img id="pvImg" alt="">
@@ -437,6 +453,7 @@
   <dialog id="whatsNew" aria-labelledby="wnTitle">
     <h2 id="wnTitle" data-t>✨ Nouveautés</h2>
     <ul class="sh-rules">
+      <li data-t>🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.</li>
       <li data-t>🎒 Activités ponctuelles : ajoute une sortie vélo, une rando… elle valide ta journée, rapporte 20 XP et apparaît dans tes records.</li>
       <li data-t>📸 Photos de progression dans l'onglet Corps (gardées sur ton appareil), avec comparaison avant / après.</li>
       <li data-t>📤 Le récap de la semaine se partage en image.</li>
@@ -474,6 +491,7 @@
   <script src="src/i18n-es.js"></script>
   <script src="src/i18n-de.js"></script>
   <script src="src/logic.js"></script>
+  <script src="src/backup.js"></script>
   <script src="src/app.js"></script>
   <script src="src/course.js"></script>
 </body>
