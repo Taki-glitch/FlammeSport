@@ -693,3 +693,6 @@ input[type="time"]::-webkit-datetime-edit { padding: 0; }
 .report-nav { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; text-transform: capitalize; }
 .report-card .seg { margin-bottom: 4px; }
 .report-card .btn-block { margin-top: 10px; }
+
+.linked { margin-top: 8px; font-size: 14px; font-weight: 700; }
+.bar.thin { height: 6px; margin-top: 3px; }
