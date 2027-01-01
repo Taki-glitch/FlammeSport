@@ -1283,3 +1283,16 @@ test("v21 bilans : mois et année", () => {
   assert.strictEqual(y.length, 12);
   assert.strictEqual(y[11].done >= 4, true);
 });
+
+test("v21 objectif du mois lié à un objectif quotidien (course)", () => {
+  const s = L.freshState();
+  s.goals = [daily("run", 5, { unit: "km" })];
+  L.setValue(s, "2026-12-02", "run", 12);
+  L.setValue(s, "2026-12-09", "run", 8.5);
+  L.setValue(s, "2026-11-28", "run", 30);
+  const g = L.addMonthGoal(s, { name: "50 km de course", goalId: "run", target: 50 });
+  assert.ok(g);
+  const p = L.monthGoalProgress(s, s.monthGoals[0], MON);
+  assert.strictEqual(p.value, 20.5);
+  assert.strictEqual(p.pct, 41);
+});
