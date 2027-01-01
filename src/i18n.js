@@ -21,6 +21,8 @@
   const DICTS = {};
 
   const EN = {
+    "🎯 Objectif du mois atteint : {n} !": "🎯 Monthly goal reached: {n}!",
+    "Par rapport au mois précédent": "Compared with last month",
     "🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.": "🎯 Monthly goals, month and year reviews, distance in km, streak repair, simple mode and encrypted backup.",
     "Distance (km, facultatif)": "Distance (km, optional)",
     "kilomètres": "kilometres",
@@ -30,11 +32,11 @@
     "Nom de l'objectif": "Goal name",
     "100 km de vélo": "100 km of cycling",
     "Objectif": "Target",
-    "Mesuré en": "Measured in",
+    "Compter": "Count",
     "Seulement les activités contenant (facultatif)": "Only activities containing (optional)",
     "Objectif du mois": "Monthly goal",
     "🎯 Objectifs du mois": "🎯 Monthly goals",
-    "Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec tes activités ponctuelles, et repart de zéro chaque mois.": "For example “100 km of cycling this month”: progress is computed from your one-off activities and restarts every month.",
+    "Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec un de tes objectifs (ex. Course) ou tes activités ponctuelles, et repart de zéro chaque mois.": "For example “100 km of cycling this month”: progress is computed from one of your goals (e.g. Running) or your one-off activities and restarts every month.",
     "Supprimer cet objectif du mois ?": "Delete this monthly goal?",
     "Objectif non valide": "Invalid goal",
     "Objectif du mois ajouté 🎯": "Monthly goal added 🎯",

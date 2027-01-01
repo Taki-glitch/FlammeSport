@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "🎯 Objectif du mois atteint : {n} !": "🎯 ¡Objetivo del mes logrado: {n}!",
+    "Par rapport au mois précédent": "Respecto al mes anterior",
     "🎯 Objectifs du mois, bilans du mois et de l'année, distance en km, réparation de série, mode simple et sauvegarde chiffrée.": "🎯 Objetivos del mes, balances del mes y del año, distancia en km, reparación de racha, modo simple y copia cifrada.",
     "Distance (km, facultatif)": "Distancia (km, opcional)",
     "kilomètres": "kilómetros",
@@ -11,11 +13,11 @@
     "Nom de l'objectif": "Nombre del objetivo",
     "100 km de vélo": "100 km en bici",
     "Objectif": "Objetivo",
-    "Mesuré en": "Medido en",
+    "Compter": "Contar",
     "Seulement les activités contenant (facultatif)": "Solo actividades que contengan (opcional)",
     "Objectif du mois": "Objetivo del mes",
     "🎯 Objectifs du mois": "🎯 Objetivos del mes",
-    "Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec tes activités ponctuelles, et repart de zéro chaque mois.": "Por ejemplo «100 km en bici este mes»: el progreso se calcula con tus actividades puntuales y empieza de cero cada mes.",
+    "Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec un de tes objectifs (ex. Course) ou tes activités ponctuelles, et repart de zéro chaque mois.": "Por ejemplo «100 km en bici este mes»: el progreso se calcula con uno de tus objetivos (p. ej. Correr) o tus actividades puntuales y empieza de cero cada mes.",
     "Supprimer cet objectif du mois ?": "¿Eliminar este objetivo del mes?",
     "Objectif non valide": "Objetivo no válido",
     "Objectif du mois ajouté 🎯": "Objetivo del mes añadido 🎯",
