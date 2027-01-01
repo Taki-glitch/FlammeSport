@@ -1213,3 +1213,73 @@ test("activité ponctuelle : longueurs de 25 m, modification, records et CSV", (
   assert.match(L.toCSV(s), /2026-12-28;Piscine \(ponctuel\);32;longueurs de 25 m/);
   assert.strictEqual(L.sanitizeState(JSON.parse(JSON.stringify(s))).extras[k][0].lengths, 32);
 });
+
+/* ---------- v21 ---------- */
+test("v21 mode simple : seul le sport reste dans les onglets", () => {
+  const s = L.freshState ? L.freshState() : L.sanitizeState({});
+  s.settings.simple = true;
+  assert.deepStrictEqual(L.visibleTabs(s.settings).slice(0, 1), ["today"]);
+  assert.ok(!L.visibleTabs(s.settings).includes("fasting") && !L.visibleTabs(s.settings).includes("body"));
+});
+
+test("v21 km : ajout, records, validation des bornes", () => {
+  const s = L.freshState();
+  L.addExtra(s, MON, { name: "Vélo", minutes: 60, km: "25.46" });
+  L.addExtra(s, MON, { name: "Rando", km: "5000" });
+  const ex = s.extras[MON];
+  assert.strictEqual(ex[0].km, 25.5);
+  assert.ok(!ex[1].km);
+  const r = L.extraRecords(s);
+  assert.strictEqual(r.km, 25.5);
+  assert.strictEqual(r.bestKm.name, "Vélo");
+});
+
+test("v21 objectifs du mois : progression, filtre, limite et nettoyage", () => {
+  const s = L.freshState();
+  L.addExtra(s, "2026-12-03", { name: "Vélo", km: 40 });
+  L.addExtra(s, "2026-12-10", { name: "Vélo", km: 51.5 });
+  L.addExtra(s, "2026-12-11", { name: "Course", km: 10 });
+  L.addExtra(s, "2026-11-30", { name: "Vélo", km: 99 });
+  const g = L.addMonthGoal(s, { name: "100 km vélo", metric: "km", target: 100, match: "vélo" });
+  assert.ok(g);
+  const p = L.monthGoalProgress(s, s.monthGoals[0], MON);
+  assert.strictEqual(p.value, 91.5);
+  assert.strictEqual(p.pct, 92);
+  assert.strictEqual(p.done, false);
+  assert.strictEqual(L.addMonthGoal(s, { name: "", metric: "km", target: 5 }), null);
+  for (let i = 0; i < 10; i++) L.addMonthGoal(s, { name: "g" + i, metric: "count", target: 3 });
+  assert.strictEqual(s.monthGoals.length, 6);
+  L.removeMonthGoal(s, s.monthGoals[0].id);
+  assert.strictEqual(s.monthGoals.length, 5);
+  assert.strictEqual(L.sanitizeState(Object.assign(L.freshState(), { monthGoals: [{ name: "x", metric: "zzz", target: 3 }] })).monthGoals.length, 0);
+});
+
+test("v21 réparer la série : une fois par mois, jour récent seulement", () => {
+  const s = (() => { const x = L.freshState(); x.goals = [daily("a", 1)]; return x; })();
+  doneOn(s, ["2026-12-19", "2026-12-20", "2026-12-21"]); // série de 3, puis jour manqué le 22
+  const today = "2026-12-23";
+  const info = L.repairInfo(s, today);
+  assert.ok(info.can && info.candidate.run === 3);
+  const before = L.simulate(s, today).streak;
+  assert.strictEqual(before, 0);
+  assert.ok(L.repairStreak(s, today));
+  assert.ok(L.simulate(s, today).streak >= 3);
+  assert.strictEqual(L.repairInfo(s, today).can, false);
+  assert.ok(!L.repairStreak(s, today));
+  const old = (() => { const x = L.freshState(); x.goals = [daily("a", 1)]; return x; })();
+  doneOn(old, ["2026-12-01", "2026-12-02", "2026-12-03"]);
+  assert.strictEqual(L.repairInfo(old, "2026-12-23").can, false);
+});
+
+test("v21 bilans : mois et année", () => {
+  const s = (() => { const x = L.freshState(); x.goals = [daily("a", 10)]; return x; })();
+  doneOn(s, ["2026-12-01", "2026-12-02", "2026-12-03"], "a", 10);
+  L.addExtra(s, "2026-12-05", { name: "Vélo", minutes: 30, km: 12 });
+  const r = L.periodReport(s, "2026-12-01", "2026-12-14");
+  assert.strictEqual(r.done, 4);
+  assert.strictEqual(r.extras.count, 1);
+  assert.strictEqual(r.extras.km, 12);
+  const y = L.yearMonths(s, 2026);
+  assert.strictEqual(y.length, 12);
+  assert.strictEqual(y[11].done >= 4, true);
+});

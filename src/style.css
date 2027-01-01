@@ -680,3 +680,16 @@ input[type="time"]::-webkit-datetime-edit { padding: 0; }
 .course-session { margin-top: 12px; border-top: 2px solid var(--line); padding-top: 8px; }
 .course-field { display: grid; gap: 4px; font-size: 13px; font-weight: 700; margin-top: 8px; }
 .course-field input { font: inherit; font-size: 16px; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--input-bg); color: var(--text); }
+
+/* ---------- v21 ---------- */
+.set-sec { border-top: 2px solid var(--line, #e5e5e5); padding: 0 0 6px; }
+.set-sec > summary { cursor: pointer; font-weight: 800; font-size: 17px; min-height: 48px; display: flex; align-items: center; }
+.mg-row { margin-bottom: 12px; }
+.mg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.mg-val { font-weight: 700; }
+.bar { height: 10px; border-radius: 6px; background: var(--line, #e5e5e5); overflow: hidden; margin-top: 4px; }
+.bar > i { display: block; height: 100%; background: var(--green); border-radius: 6px; }
+.repair-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; font-weight: 700; }
+.report-nav { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; text-transform: capitalize; }
+.report-card .seg { margin-bottom: 4px; }
+.report-card .btn-block { margin-top: 10px; }

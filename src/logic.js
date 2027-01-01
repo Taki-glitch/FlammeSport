@@ -275,6 +275,7 @@
   /* ---------- v19 : activités ponctuelles ---------- */
   const EXTRA_MAX_PER_DAY = 10, EXTRA_XP = 20, EXTRA_XP_MAX_PER_DAY = 3;
   const POOL_M = 25;
+  const cleanKm = (v) => { const n = Math.round(Number(v) * 10) / 10; return Number.isFinite(n) && n >= 0.1 && n <= 1000 ? n : null; };
   const cleanLengths = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 && n <= 1000 ? n : null; };
   const cleanExtraList = (list) => {
     const out = [];
@@ -283,7 +284,7 @@
       const name = cleanText(e.name, 30);
       if (!name) continue;
       const m = Math.round(Number(e.minutes));
-      out.push({ id: cleanText(e.id, 40) || "x" + out.length, name, emoji: cleanEmoji(e.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null, lengths: cleanLengths(e.lengths) });
+      out.push({ id: cleanText(e.id, 40) || "x" + out.length, name, emoji: cleanEmoji(e.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null, lengths: cleanLengths(e.lengths), km: cleanKm(e.km) });
       if (out.length >= EXTRA_MAX_PER_DAY) break;
     }
     return out;
@@ -308,7 +309,7 @@
     const list = state.extras[key] || (state.extras[key] = []);
     if (list.length >= EXTRA_MAX_PER_DAY) return null;
     const m = Math.round(Number(o.minutes));
-    const e = { id: "x" + Date.now().toString(36) + list.length, name, emoji: cleanEmoji(o.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null, lengths: cleanLengths(o.lengths) };
+    const e = { id: "x" + Date.now().toString(36) + list.length, name, emoji: cleanEmoji(o.emoji || "🏅"), minutes: Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null, lengths: cleanLengths(o.lengths), km: cleanKm(o.km) };
     list.push(e);
     return e;
   }
@@ -322,6 +323,7 @@
     e.emoji = cleanEmoji(o.emoji || "🏅");
     e.minutes = Number.isFinite(m) && m >= 1 && m <= 1440 ? m : null;
     e.lengths = cleanLengths(o.lengths);
+    e.km = cleanKm(o.km);
     return true;
   }
   function removeExtra(state, key, id) {
@@ -368,7 +370,7 @@
    *  - aujourd'hui, non terminé : ne casse rien
    */
   function simulate(state, todayKey) {
-    const res = { streak: 0, best: 0, total: 0, freezes: 0, frozen: new Set(), toNextShield: FREEZE_EVERY };
+    const res = { streak: 0, best: 0, total: 0, freezes: 0, frozen: new Set(), toNextShield: FREEZE_EVERY, broken: null };
     const keys = activeKeys(state);
     if (keys.length === 0) return res;
     let key = keys[0], run = 0, freezes = 0;
@@ -379,8 +381,9 @@
         if (run > res.best) res.best = run;
         if (run % FREEZE_EVERY === 0) freezes = Math.min(MAX_FREEZES, freezes + 1);
       } else if (s !== "rest" && s !== "pause" && key !== todayKey) {
-        if (freezes > 0 && run > 0) { freezes--; res.frozen.add(key); }
-        else run = 0;
+        if (state.repairs && state.repairs[key] && run > 0) res.frozen.add(key); // jour réparé : pas de bouclier consommé
+        else if (freezes > 0 && run > 0) { freezes--; res.frozen.add(key); }
+        else { if (run > 0) res.broken = { key, run }; run = 0; }
       }
       key = addDays(key, 1);
     }
@@ -659,7 +662,7 @@
 
   /* ---------- État ---------- */
   function freshState() {
-    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], extras: {}, settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, summary: true, tabs: cleanTabs(null), reminders: cleanReminders(null), reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
+    return { version: STATE_VERSION, goals: defaultGoals(), logs: {}, notes: {}, pauses: [], extras: {}, monthGoals: [], repairs: {}, settings: { theme: "auto", accent: "green", flame: "classic", sounds: false, vibration: true, bodyTab: false, summary: true, simple: false, tabs: cleanTabs(null), reminders: cleanReminders(null), reminder: { enabled: false, time: "19:00" } }, fasting: { current: null, history: [], lastHours: 16 }, body: cleanBody(null), challenges: [] };
   }
 
   function cleanKey(k, dflt) { return typeof k === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : dflt; }
@@ -747,6 +750,7 @@
       vibration: rs.vibration !== false,
       bodyTab: !!rs.bodyTab,
       summary: rs.summary !== false,
+      simple: !!rs.simple,
       tabs: cleanTabs(rs.tabs),
       reminders: cleanReminders(rs.reminders),
       reminder: {
@@ -760,7 +764,7 @@
     if (lastExport) settings.lastExport = lastExport;
     const snooze = cleanKey(rs.exportSnoozedUntil, null);
     if (snooze) settings.exportSnoozedUntil = snooze;
-    return { version: STATE_VERSION, goals, logs, notes, pauses, extras: cleanExtras(raw.extras), settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body), challenges: cleanChallenges(raw.challenges) };
+    return { version: STATE_VERSION, goals, logs, notes, pauses, extras: cleanExtras(raw.extras), monthGoals: cleanMonthGoals(raw.monthGoals), repairs: cleanRepairs(raw.repairs), settings, fasting: cleanFasting(raw.fasting), body: cleanBody(raw.body), challenges: cleanChallenges(raw.challenges) };
   }
 
   /* ---------- v6 : « comme hier », couleurs ---------- */
@@ -829,11 +833,15 @@
 
   /** Records des activités ponctuelles : la plus longue, le nombre total, le temps cumulé, le plus d'activités en un jour. */
   function extraRecords(state) {
-    let count = 0, minutes = 0, longest = null, mostInDay = null, lengths = 0, bestLengths = null;
+    let count = 0, minutes = 0, longest = null, mostInDay = null, lengths = 0, bestLengths = null, km = 0, bestKm = null;
     for (const [key, list] of Object.entries(state.extras || {})) {
       count += list.length;
       if (!mostInDay || list.length > mostInDay.n) mostInDay = { n: list.length, key };
       for (const e of list) {
+        if (e.km) {
+          km = Math.round((km + e.km) * 10) / 10;
+          if (!bestKm || e.km > bestKm.km) bestKm = { km: e.km, name: e.name, emoji: e.emoji, key };
+        }
         if (e.lengths) {
           lengths += e.lengths;
           if (!bestLengths || e.lengths > bestLengths.lengths) bestLengths = { lengths: e.lengths, name: e.name, emoji: e.emoji, key };
@@ -844,7 +852,7 @@
         }
       }
     }
-    return count ? { count, minutes, longest, mostInDay, lengths, bestLengths, meters: lengths * POOL_M } : null;
+    return count ? { count, minutes, longest, mostInDay, lengths, bestLengths, meters: lengths * POOL_M, km, bestKm } : null;
   }
   /** Nombre d'activités ponctuelles sur une semaine (pour le récap). */
   const extrasInWeek = (state, ws) => { let n = 0; for (let i = 0; i < 7; i++) n += extrasOn(state, addDays(ws, i)).length; return n; };
@@ -903,6 +911,7 @@
       ex.forEach((e) => {
         rows.push([k, e.name + " (ponctuel)", e.minutes || "", e.minutes ? "min" : "", "", ""]);
         if (e.lengths) rows.push([k, e.name + " (ponctuel)", e.lengths, "longueurs de 25 m", "", ""]);
+        if (e.km) rows.push([k, e.name + " (ponctuel)", e.km, "km", "", ""]);
       });
       if (!ids.length && !ex.length && (n.mood || n.text)) rows.push([k, "", "", "", n.mood || "", n.text || ""]);
       ids.forEach((id, i) => {
@@ -1235,6 +1244,7 @@
   /** Onglets affichés, dans l'ordre choisi (« Aujourd'hui » est toujours en premier ; « Corps » suit son propre réglage). */
   function visibleTabs(settings) {
     const t = settings.tabs || cleanTabs(null);
+    if (settings.simple) return ["today"].concat(t.order.filter((id) => id === "calendar" || id === "stats" || id === "badges"));
     return ["today"].concat(t.order.filter((id) => (id === "body" ? settings.bodyTab : !t.hidden.includes(id))));
   }
   function moveTab(settings, id, dir) {
@@ -1386,6 +1396,103 @@
     });
   }
 
+  /* ---------- v21 : objectifs du mois, réparation de série, bilans ---------- */
+  const MONTH_METRICS = ["km", "min", "lengths", "count"];
+  const MONTH_GOAL_MAX = 6;
+  function cleanMonthGoals(raw) {
+    const out = [];
+    for (const g of Array.isArray(raw) ? raw : []) {
+      if (!g || typeof g !== "object") continue;
+      const name = cleanText(g.name, 30), target = Number(g.target);
+      if (!name || !(target > 0) || target > 100000 || !MONTH_METRICS.includes(g.metric)) continue;
+      out.push({ id: cleanText(g.id, 40) || "m" + out.length, name, emoji: cleanEmoji(g.emoji || "🎯"), metric: g.metric, target: Math.round(target * 10) / 10, match: cleanText(g.match, 30) || "" });
+      if (out.length >= MONTH_GOAL_MAX) break;
+    }
+    return out;
+  }
+  function addMonthGoal(state, o) {
+    const list = state.monthGoals || (state.monthGoals = []);
+    if (list.length >= MONTH_GOAL_MAX) return null;
+    const c = cleanMonthGoals([{ id: "m" + Date.now().toString(36) + list.length, ...o }]);
+    if (!c.length) return null;
+    list.push(c[0]);
+    return c[0];
+  }
+  function removeMonthGoal(state, id) {
+    const i = (state.monthGoals || []).findIndex((g) => g.id === id);
+    if (i < 0) return false;
+    state.monthGoals.splice(i, 1);
+    return true;
+  }
+  /** Progression d'un objectif du mois (somme des activités ponctuelles du mois de `todayKey`, filtrées par nom si `match`). */
+  function monthGoalProgress(state, g, todayKey) {
+    const ym = todayKey.slice(0, 7), m = (g.match || "").toLowerCase();
+    let value = 0;
+    for (const [k, list] of Object.entries(state.extras || {})) {
+      if (k.slice(0, 7) !== ym) continue;
+      for (const e of list) {
+        if (m && !e.name.toLowerCase().includes(m)) continue;
+        value += g.metric === "km" ? e.km || 0 : g.metric === "min" ? e.minutes || 0 : g.metric === "lengths" ? e.lengths || 0 : 1;
+      }
+    }
+    value = Math.round(value * 10) / 10;
+    return { value, target: g.target, pct: Math.min(100, Math.round((value / g.target) * 100)), done: value >= g.target };
+  }
+
+  /** Réparation de série : 1 par mois, pour le dernier jour manqué (il y a 3 jours au plus) qui a coupé une série d'au moins 2 jours. */
+  function repairInfo(state, todayKey) {
+    const sim = simulate(state, todayKey);
+    const used = Object.values(state.repairs || {}).some((u) => u.slice(0, 7) === todayKey.slice(0, 7));
+    const b = sim.broken;
+    const candidate = b && b.run >= 2 && daysBetween(b.key, todayKey) <= 3 ? b : null;
+    return { candidate, usedThisMonth: used, can: !!candidate && !used };
+  }
+  function repairStreak(state, todayKey) {
+    const r = repairInfo(state, todayKey);
+    if (!r.can) return false;
+    if (!state.repairs) state.repairs = {};
+    state.repairs[r.candidate.key] = todayKey;
+    return true;
+  }
+  const cleanRepairs = (raw) => {
+    const out = {};
+    if (raw && typeof raw === "object") for (const [k, u] of Object.entries(raw)) if (cleanKey(k, null) && cleanKey(u, null)) out[k] = u;
+    return out;
+  };
+
+  /** Bilan d'une période (mois ou année) : journées, totaux par objectif, activités ponctuelles, corps. */
+  function periodReport(state, from, to) {
+    let planned = 0, done = 0;
+    const goals = new Map();
+    for (let k = from; k <= to; k = addDays(k, 1)) {
+      const s = dayStatus(state, k);
+      if (s !== "rest" && s !== "pause") planned++;
+      if (s === "done") done++;
+      for (const [id, v] of Object.entries(state.logs[k] || {})) goals.set(id, (goals.get(id) || 0) + v);
+    }
+    const gl = state.goals.filter((g) => goals.has(g.id)).map((g) => ({ id: g.id, name: g.name, emoji: g.emoji, unit: g.unit, value: Math.round(goals.get(g.id) * 100) / 100 }));
+    let xc = 0, xmin = 0, xkm = 0, xlen = 0;
+    for (const [k, list] of Object.entries(state.extras || {})) {
+      if (k < from || k > to) continue;
+      for (const e of list) { xc++; xmin += e.minutes || 0; xkm += e.km || 0; xlen += e.lengths || 0; }
+    }
+    const b = body(state), inR = (d) => Object.keys(d).filter((k) => k >= from && k <= to).sort();
+    const wk = inR(b.weights), wa = inR(b.water), sl = inR(b.sleep);
+    const avg = (d, ks) => (ks.length ? Math.round(ks.reduce((a, k) => a + d[k], 0) / ks.length) : null);
+    return {
+      from, to, planned, done, goals: gl,
+      extras: { count: xc, minutes: xmin, km: Math.round(xkm * 10) / 10, lengths: xlen },
+      weight: wk.length ? { first: b.weights[wk[0]], last: b.weights[wk[wk.length - 1]], n: wk.length } : null,
+      waterAvg: avg(b.water, wa), sleepAvg: avg(b.sleep, sl),
+      fasts: state.fasting.history.filter((f) => dateKey(new Date(f.start)) >= from && dateKey(new Date(f.start)) <= to).length,
+    };
+  }
+  const monthReport = (state, ym) => { const [y, m] = ym.split("-").map(Number); return periodReport(state, ym + "-01", ym + "-" + String(new Date(y, m, 0).getDate()).padStart(2, "0")); };
+  /** 12 mois d'une année : nombre de journées validées par mois (pour le graphique du bilan annuel). */
+  function yearMonths(state, year) {
+    return Array.from({ length: 12 }, (_, i) => { const r = monthReport(state, year + "-" + String(i + 1).padStart(2, "0")); return { month: i + 1, done: r.done, planned: r.planned }; });
+  }
+
   /** Grille des 12 derniers mois : colonnes = semaines (lundi → dimanche), la dernière contient aujourd'hui. */
   function yearGrid(state, todayKey, weeks) {
     const n = weeks || 53;
@@ -1473,7 +1580,7 @@
     nextTarget, suggestions, acceptSuggestion, dismissSuggestion, badges,
     setNote, getNote, weekChallenge, xpInfo, weekSummary, recap,
     ACCENTS, FLAMES, flameUnlocked, activeFlame, copyableFrom, canCopyYesterday, copyYesterday,
-    bestDay, isRecord, records, moveGoal, extraRecords, addExtra, updateExtra, POOL_M, removeExtra, extrasOn, recentExtras, EXTRA_XP, habits, toCSV,
+    bestDay, isRecord, records, moveGoal, addMonthGoal, removeMonthGoal, monthGoalProgress, MONTH_METRICS, repairInfo, repairStreak, periodReport, monthReport, yearMonths, extraRecords, addExtra, updateExtra, POOL_M, removeExtra, extrasOn, recentExtras, EXTRA_XP, habits, toCSV,
     kgToUnit, unitToKg, setWeight, setWeightGoal, latestWeight, weightInfo, weightSeries, addWater, setSleep, setSleepTimes, sleepDuration, setBodyGoals, bodyWeek,
     TAB_IDS, visibleTabs, moveTab, setTabVisible, dueReminders, markReminder, MEASURES, cmToUnit, unitToCm, setMeasure, measureSeries, measureInfo, heatmap, correlation, pauseChallenge, resumeChallenge, setChallengeGoal, challengeRecap,
     CHALLENGE_TEMPLATES, CHALLENGE_MAX, CHALLENGE_MILESTONES, addChallenge, removeChallenge, setChallengeStart, relapseChallenge, challengeInfo,

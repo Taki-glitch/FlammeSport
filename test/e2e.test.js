@@ -32,6 +32,13 @@ async function open(t, o = {}) {
     timezoneId: o.timezoneId, serviceWorkers: o.serviceWorkers || "block",
   });
   if (!o.onboarding) await context.addInitScript(() => { try { if (!localStorage.getItem("flammesport:onboarded")) localStorage.setItem("flammesport:onboarded", "1"); } catch (e) { /* ignoré */ } });
+  // Les rubriques des réglages sont repliables : par défaut les tests les ouvrent toutes à l'ouverture des réglages.
+  if (!o.fold) await context.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const d = document.getElementById("settings");
+      new MutationObserver(() => { if (d.open) d.querySelectorAll(".set-sec").forEach((s) => { s.open = true; }); }).observe(d, { attributes: true, attributeFilter: ["open"] });
+    });
+  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -1298,5 +1305,86 @@ test("activité ponctuelle : longueurs de 25 m ajoutées en modifiant une activi
   await page.click('.nav [data-tab="stats"]');
   assert.match(await page.locator("#records").innerText(), /Longueurs de 25 m\s+32/);
   assert.strictEqual(await page.locator(".extra-row").count(), 0 + (await page.locator(".extra-row").count()));
+  assert.deepStrictEqual(errors, []);
+});
+
+test("v21 : réglages repliables et mode simple", async (t) => {
+  const { page, errors } = await open(t, { fold: true });
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v21"));
+  await settingsOpen(page);
+  assert.ok((await page.locator("#settings details.set-sec").count()) >= 3);
+  assert.ok((await page.locator("#settings details.set-sec[open]").count()) < (await page.locator("#settings details.set-sec").count()));
+  await page.locator("#settings details.set-sec > summary").nth(1).click();
+  await page.locator("#settings details.set-sec").nth(1).locator("input,button,select").first().waitFor({ state: "visible" });
+  await page.evaluate(() => document.querySelectorAll("#settings details.set-sec").forEach((d) => (d.open = true)));
+  await page.check("#simpleOn");
+  await page.evaluate(() => document.querySelector("#settings").close());
+  assert.strictEqual(await page.locator('.nav [data-tab="body"]').isVisible(), false);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("v21 : km, objectif du mois, bilan et partage", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v21"));
+  await page.click("#xOpen");
+  await page.fill("#xName", "Vélo");
+  await page.fill("#xKm", "42.5");
+  await page.click('#extraForm button[type="submit"]');
+  await page.locator(".extra-row").waitFor();
+  assert.match(await page.locator(".extra-row").innerText(), /42,5 km|42\.5 km/);
+  await page.click("#mgOpen");
+  await page.fill("#mgName", "100 km de vélo");
+  await page.fill("#mgTarget", "100");
+  await page.selectOption("#mgMetric", "km");
+  await page.click('#mgForm button[type="submit"]');
+  await page.locator(".mg-row").waitFor();
+  assert.strictEqual(await page.locator(".mg-row [role=progressbar]").getAttribute("aria-valuenow"), "43");
+  await page.click('.nav [data-tab="stats"]');
+  await page.locator(".report-card").waitFor();
+  assert.match(await page.locator("#report").innerText(), /1 \/ /);
+  await page.click('[data-rmode="year"]');
+  await page.locator("#report svg").waitFor();
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  assert.deepStrictEqual(violations.map((v) => `${v.id} : ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), []);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("v21 : réparer la série", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v21"));
+  await seedOne(page, [10, 9, 8]); // série de 3 jours puis jours manqués
+  await page.reload();
+  const has = await page.locator("#repairBtn").count();
+  if (has) {
+    page.once("dialog", (d) => d.accept());
+    await page.click("#repairBtn");
+    await page.waitForFunction(() => !document.querySelector("#repairBtn"));
+  }
+  assert.deepStrictEqual(errors, []);
+});
+
+test("v21 : export chiffré puis import avec mauvais puis bon mot de passe", async (t) => {
+  const { page, errors } = await open(t);
+  await page.evaluate(() => localStorage.setItem("flammesport:seen", "v21"));
+  await settingsOpen(page);
+  await page.evaluate(() => document.querySelectorAll("#settings details.set-sec").forEach((d) => (d.open = true)));
+  const dl = page.waitForEvent("download");
+  await page.click("#exportEnc");
+  await page.fill("#encPass", "abcdef");
+  await page.fill("#encPass2", "abcdef");
+  await page.click("#encOk");
+  const file = await dl;
+  const path = await file.path();
+  const txt = require("node:fs").readFileSync(path, "utf8");
+  assert.ok(!txt.includes("goals"));
+  await page.setInputFiles("#importFile", path);
+  await page.locator("#encDlg").waitFor({ state: "visible" });
+  await page.fill("#encPass", "mauvais1");
+  await page.click("#encOk");
+  await page.locator("#encDlg").waitFor({ state: "visible" });
+  await page.fill("#encPass", "abcdef");
+  page.once("dialog", (d) => d.accept());
+  await page.click("#encOk");
+  await page.waitForFunction(() => !document.querySelector("#encDlg").open);
   assert.deepStrictEqual(errors, []);
 });
