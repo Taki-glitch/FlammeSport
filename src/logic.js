@@ -1404,8 +1404,9 @@
     for (const g of Array.isArray(raw) ? raw : []) {
       if (!g || typeof g !== "object") continue;
       const name = cleanText(g.name, 30), target = Number(g.target);
-      if (!name || !(target > 0) || target > 100000 || !MONTH_METRICS.includes(g.metric)) continue;
-      out.push({ id: cleanText(g.id, 40) || "m" + out.length, name, emoji: cleanEmoji(g.emoji || "🎯"), metric: g.metric, target: Math.round(target * 10) / 10, match: cleanText(g.match, 30) || "" });
+      const goalId = cleanText(g.goalId, 40) || "";
+      if (!name || !(target > 0) || target > 100000 || (!goalId && !MONTH_METRICS.includes(g.metric))) continue;
+      out.push({ id: cleanText(g.id, 40) || "m" + out.length, name, emoji: cleanEmoji(g.emoji || "🎯"), metric: MONTH_METRICS.includes(g.metric) ? g.metric : "km", goalId, target: Math.round(target * 10) / 10, match: cleanText(g.match, 30) || "" });
       if (out.length >= MONTH_GOAL_MAX) break;
     }
     return out;
@@ -1428,7 +1429,9 @@
   function monthGoalProgress(state, g, todayKey) {
     const ym = todayKey.slice(0, 7), m = (g.match || "").toLowerCase();
     let value = 0;
-    for (const [k, list] of Object.entries(state.extras || {})) {
+    if (g.goalId) {
+      for (const [k, logs] of Object.entries(state.logs || {})) if (k.slice(0, 7) === ym) value += Number((logs || {})[g.goalId]) || 0;
+    } else for (const [k, list] of Object.entries(state.extras || {})) {
       if (k.slice(0, 7) !== ym) continue;
       for (const e of list) {
         if (m && !e.name.toLowerCase().includes(m)) continue;

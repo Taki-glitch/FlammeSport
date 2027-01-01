@@ -871,21 +871,21 @@
     if (state.settings.simple || viewKey !== today) { box.innerHTML = ""; return; }
     const list = state.monthGoals || [];
     const rows = list.map((g) => {
-      const p = L.monthGoalProgress(state, g, today);
-      return `<div class="mg-row"><div class="mg-head"><span>${esc(g.emoji)} <b>${esc(g.name)}</b></span><span class="mg-val">${num1(p.value)} / ${num1(g.target)} ${esc(METRIC_UNIT()[g.metric])}${p.done ? " ✅" : ""}</span><button type="button" class="btn btn-ghost small" data-mgdel="${esc(g.id)}" aria-label="${esc(t("Supprimer {name}", { name: g.name }))}">✕</button></div>
+      const p = L.monthGoalProgress(state, g, today), gg = g.goalId && state.goals.find((x) => x.id === g.goalId), unit = gg ? gg.unit || "" : METRIC_UNIT()[g.metric];
+      return `<div class="mg-row"><div class="mg-head"><span>${esc(g.emoji)} <b>${esc(g.name)}</b></span><span class="mg-val">${num1(p.value)} / ${num1(g.target)} ${esc(unit)}${p.done ? " ✅" : ""}</span><button type="button" class="btn btn-ghost small" data-mgdel="${esc(g.id)}" aria-label="${esc(t("Supprimer {name}", { name: g.name }))}">✕</button></div>
         <div class="bar" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div></div>`;
     }).join("");
     const form = ui.mgOpen ? `<form id="mgForm" class="extra-form">
         <div class="body-grid">
           <label><span>${t("Nom de l'objectif")}</span><input type="text" id="mgName" maxlength="30" required placeholder="${esc(t("100 km de vélo"))}"></label>
           <label><span>${t("Objectif")}</span><input type="number" id="mgTarget" min="1" max="100000" step="0.1" inputmode="decimal" required></label>
-          <label><span>${t("Mesuré en")}</span><select id="mgMetric">${L.MONTH_METRICS.map((m) => `<option value="${m}">${esc(METRIC_LABEL()[m])}</option>`).join("")}</select></label>
+          <label><span>${t("Compter")}</span><select id="mgMetric">${state.goals.map((g) => `<option value="g:${esc(g.id)}">${esc(g.emoji)} ${esc(g.name)}</option>`).join("")}${L.MONTH_METRICS.map((m) => `<option value="${m}">${t("Activités ponctuelles")} : ${esc(METRIC_LABEL()[m])}</option>`).join("")}</select></label>
           <label><span>${t("Seulement les activités contenant (facultatif)")}</span><input type="text" id="mgMatch" maxlength="30" placeholder="${esc(t("Vélo"))}"></label>
         </div>
         <label class="field-inline"><span>${t("Emoji")}</span><input type="text" id="mgEmoji" maxlength="4" value="🎯" size="3"></label>
         <div class="row"><button type="submit" class="btn btn-primary">${t("Ajouter")}</button><button type="button" class="btn btn-ghost" id="mgCancel">${t("Annuler")}</button></div>
       </form>` : (list.length < 6 ? `<button type="button" class="btn btn-secondary btn-block" id="mgOpen">+ ${t("Objectif du mois")}</button>` : "");
-    box.innerHTML = `<h3 class="sub-title">${t("🎯 Objectifs du mois")}</h3><div class="card">${rows}${list.length ? "" : `<p class="hint">${t("Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec tes activités ponctuelles, et repart de zéro chaque mois.")}</p>`}${form}</div>`;
+    box.innerHTML = `<h3 class="sub-title">${t("🎯 Objectifs du mois")}</h3><div class="card">${rows}${list.length ? "" : `<p class="hint">${t("Par exemple « 100 km de vélo ce mois-ci » : la progression se calcule avec un de tes objectifs (ex. Course) ou tes activités ponctuelles, et repart de zéro chaque mois.")}</p>`}${form}</div>`;
   }
   $("monthGoals").addEventListener("click", (e) => {
     if (e.target.closest("#mgOpen")) { ui.mgOpen = true; renderMonthGoals(); $("mgName").focus(); return; }
@@ -895,7 +895,7 @@
   });
   $("monthGoals").addEventListener("submit", (e) => {
     e.preventDefault();
-    const g = L.addMonthGoal(state, { name: $("mgName").value, target: $("mgTarget").value, metric: $("mgMetric").value, match: $("mgMatch").value, emoji: $("mgEmoji").value });
+    const g = L.addMonthGoal(state, { name: $("mgName").value, target: $("mgTarget").value, metric: $("mgMetric").value.startsWith("g:") ? "km" : $("mgMetric").value, goalId: $("mgMetric").value.startsWith("g:") ? $("mgMetric").value.slice(2) : "", match: $("mgMatch").value, emoji: $("mgEmoji").value });
     if (!g) { toast(t("Objectif non valide")); return; }
     ui.mgOpen = false; save(); renderMonthGoals(); toast(t("Objectif du mois ajouté 🎯"));
   });
