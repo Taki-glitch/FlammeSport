@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
   const DICT = {
+    "Lié à l'exercice quotidien": "Mit der täglichen Übung verknüpft",
+    "Ce que tu saisis chaque jour pour cet exercice compte aussi pour cet objectif de la semaine.": "Was du täglich für diese Übung einträgst, zählt auch für dieses Wochenziel.",
     "Semaine": "Woche",
     "Objectif / semaine (facultatif)": "Ziel / Woche (optional)",
     "Objectif / mois (facultatif)": "Ziel / Monat (optional)",

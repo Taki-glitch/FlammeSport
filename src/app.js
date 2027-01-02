@@ -64,6 +64,7 @@
 
   I.applyDOM(document);
   let state = load();
+  if (L.autoLinkWeekly(state)) { try { localStorage.setItem("flammesport:v1", JSON.stringify(state)); } catch (e) { /* ignoré */ } }
   let today = L.dateKey(new Date());
   let viewKey = today;                 // jour affiché / modifié
   let tab = "today";
@@ -648,7 +649,7 @@
   });
 
   /* ---------- Nouveautés ---------- */
-  const APP_VERSION = "v23";
+  const APP_VERSION = "v24";
   const seenVersion = () => { try { return localStorage.getItem("flammesport:seen"); } catch (e) { return APP_VERSION; } };
   function renderNews() {
     const show = seenVersion() !== APP_VERSION && localStorage.getItem("flammesport:onboarded");
@@ -1653,7 +1654,7 @@
           <label>${t("Unité")}<input data-f="unit" value="${esc(g.unit)}" maxlength="10"></label>
           <label>${t("Pas du bouton +")}<input data-f="step" type="number" inputmode="decimal" min="0.1" step="any" value="${g.step}" ${c.sets ? "readonly" : ""}></label>
         </div>
-        ${weekly ? "" : `
+        ${weekly ? `<label>${t("Lié à l'exercice quotidien")}<select data-f="linkId"><option value="">${t("Aucun")}</option>${state.goals.filter((x) => x.mode !== "weekly" && L.isActive(x, today)).map((x) => `<option value="${esc(x.id)}" ${g.linkId === x.id ? "selected" : ""}>${esc(x.emoji)} ${esc(x.name)}</option>`).join("")}</select></label><p class="hint">${t("Ce que tu saisis chaque jour pour cet exercice compte aussi pour cet objectif de la semaine.")}</p>` : `
         <div class="grid"><label>${t("Objectif / semaine (facultatif)")}<input data-f="weekTarget" type="number" inputmode="decimal" min="0" step="any" value="${g.weekTarget || ""}"></label>
           <label>${t("Objectif / mois (facultatif)")}<input data-f="monthTarget" type="number" inputmode="decimal" min="0" step="any" value="${g.monthTarget || ""}"></label></div>
         <p class="hint">${t("Ce que tu saisis chaque jour compte aussi pour la semaine et le mois.")}</p>
@@ -1891,6 +1892,7 @@
   });
   $("addWeekly").addEventListener("click", () => {
     state.goals.push(L.makeGoal({ name: t("Course de la semaine"), emoji: "🏃", unit: "km", target: 10, step: 1, mode: "weekly" }, today));
+    L.autoLinkWeekly(state);
     save(); renderGoalList();
   });
 
